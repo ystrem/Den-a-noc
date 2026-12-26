@@ -27,6 +27,7 @@ import {
   buildDragonRig,
   buildFallenMech,
   buildForgeBridge,
+  buildGalbatorixCastle,
   buildGreatCaveMountain,
   buildMiniDragonMesh,
   buildObeliskPortal,
@@ -551,6 +552,15 @@ const _dummy = new THREE.Object3D();
 
           <button
             type="button"
+            class="flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg text-[#ff7076] hover:bg-[#1b1f27] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            (click)="goToCastle()"
+          >
+            <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">fort</mat-icon>
+            Hrad
+          </button>
+
+          <button
+            type="button"
             class="flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg text-[#f3a65e] hover:bg-[#1b1f27] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             (click)="state.resetArena()"
           >
@@ -670,6 +680,8 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private readonly shelterPos = new THREE.Vector3(-46, 0, 126);
   private readonly shelterRotY = Math.atan2(32, -12);
   private readonly shelterRadius = 8.4;
+  private readonly castlePos = new THREE.Vector3(-135, 0, -148);
+  private readonly castleRotY = Math.atan2(135, 148);
   private readonly watchtowerCoords: { x: number; z: number }[] = [
     { x: 92, z: -16 },
     { x: -78, z: -112 },
@@ -1266,6 +1278,13 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       this.obeliskRings.push(obelisk.coreRing);
     }
 
+    // Galbatorix's Castle — towering gothic obsidian fortress on the north-west basalt plateau
+    const castle = buildGalbatorixCastle();
+    castle.group.position.set(this.castlePos.x, groundHeightAt(this.castlePos.x, this.castlePos.z), this.castlePos.z);
+    castle.group.rotation.y = this.castleRotY;
+    this.scene.add(castle.group);
+    this.obeliskRings.push(castle.crownRing);
+
     // Lost Dragon Egg & Eldunarí Core
     const nest = new THREE.Mesh(
       new THREE.TorusGeometry(2.1, 0.5, 6, 12),
@@ -1381,6 +1400,35 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         patrolX: wc.x,
         patrolZ: wc.z,
         patrolRadius: 10,
+        homeX: sx,
+        homeZ: sz,
+      });
+    }
+
+    // 4 Elite Black-Guard defenders guarding Galbatorix's Castle gatehouse
+    for (let i = 0; i < 4; i++) {
+      const s = buildSoldierMesh('#d93829');
+      s.group.scale.setScalar(1.36);
+      const ang = (i / 4) * Math.PI * 2 + 0.35;
+      const sx = this.castlePos.x + Math.sin(this.castleRotY) * 28 + Math.cos(ang) * 10;
+      const sz = this.castlePos.z + Math.cos(this.castleRotY) * 28 + Math.sin(ang) * 10;
+      s.group.position.set(sx, groundHeightAt(sx, sz), sz);
+      this.scene.add(s.group);
+      this.soldiers.push({
+        group: s.group,
+        banner: s.banner,
+        baseAngle: ang,
+        fleeTimer: 0,
+        pos: s.group.position,
+        alive: true,
+        hp: 100,
+        maxHp: 100,
+        isElite: true,
+        isCampGuard: false,
+        fireCooldown: 1.8 + Math.random() * 1.4,
+        patrolX: this.castlePos.x + Math.sin(this.castleRotY) * 28,
+        patrolZ: this.castlePos.z + Math.cos(this.castleRotY) * 28,
+        patrolRadius: 11,
         homeX: sx,
         homeZ: sz,
       });
@@ -3251,7 +3299,37 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     this.spawnBeacon(this.coreMesh.position.x, this.coreMesh.position.z, '#5ca4be');
     this.spawnBeacon(this.campPos.x, this.campPos.z, '#d96b27');
     this.spawnBeacon(this.shelterPos.x, this.shelterPos.z, '#5ee0b0');
-    this.showDamage('Ping: vejce, jádro, tábor a léčivá skála označeny');
+    this.spawnBeacon(this.castlePos.x, this.castlePos.z, '#ff3d47');
+    this.showDamage('Ping: vejce, jádro, tábor, léčivá skála i Hrad Galbatorixe označeny');
+  }
+
+  goToCastle(): void {
+    const gx = this.castlePos.x + Math.sin(this.castleRotY) * 44;
+    const gz = this.castlePos.z + Math.cos(this.castleRotY) * 44;
+    const gy = groundHeightAt(gx, gz);
+    const faceYaw = Math.atan2(this.castlePos.x - gx, this.castlePos.z - gz);
+    if (this.dragons.H1.alive && this.isHumanSlot('H1')) {
+      this.dragons.H1.pos.set(gx - 6, gy, gz);
+      this.dragons.H1.yaw = faceYaw;
+      this.dragons.H1.isFlying = false;
+      this.dragons.H1.targetAlt = 0;
+    }
+    if (this.dragons.H3.alive && this.isHumanSlot('H3')) {
+      this.dragons.H3.pos.set(gx + 6, gy, gz);
+      this.dragons.H3.yaw = faceYaw;
+      this.dragons.H3.isFlying = false;
+      this.dragons.H3.targetAlt = 0;
+    }
+    if (this.riders.H2.alive && !this.riders.H2.isMounted && this.isHumanSlot('H2')) {
+      this.riders.H2.pos.set(gx - 2.5, gy, gz + 3);
+      this.riders.H2.yaw = faceYaw;
+    }
+    if (this.riders.H4.alive && !this.riders.H4.isMounted && this.isHumanSlot('H4')) {
+      this.riders.H4.pos.set(gx + 2.5, gy, gz + 3);
+      this.riders.H4.yaw = faceYaw;
+    }
+    this.audio.playTelepathyPing('high');
+    this.showDamage('Před branami Hradu Galbatorixe!');
   }
 
   returnToCamp(): void {
@@ -3372,6 +3450,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     if (Math.hypot(wx - (this.cavePos.x + 28), wz - (this.cavePos.z - 16)) < 26 + extraPad) return true;
     if (Math.hypot(wx - this.campPos.x, wz - this.campPos.z) < 34 + extraPad) return true;
     if (Math.hypot(wx - this.shelterPos.x, wz - this.shelterPos.z) < 20 + extraPad) return true;
+    if (Math.hypot(wx - this.castlePos.x, wz - this.castlePos.z) < 50 + extraPad) return true;
     if (this.watchtowerCoords.some((c) => Math.hypot(wx - c.x, wz - c.z) < 20 + extraPad)) return true;
     if (this.aqueductCoords.some((c) => Math.hypot(wx - c.x, wz - c.z) < 28 + extraPad)) return true;
     if (this.obeliskCoords.some((c) => Math.hypot(wx - c.x, wz - c.z) < 20 + extraPad)) return true;

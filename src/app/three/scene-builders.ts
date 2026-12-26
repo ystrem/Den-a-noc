@@ -152,6 +152,10 @@ export function groundHeightAt(x: number, z: number): number {
   const shelterDist = Math.hypot(x + 46, z - 126);
   const shelterFlat = 1 - THREE.MathUtils.smoothstep(shelterDist, 10, 22);
   h = THREE.MathUtils.lerp(h, 0.85, shelterFlat);
+  // Majestic elevated basalt plateau for Galbatorix's Castle (north-west)
+  const castleDist = Math.hypot(x + 135, z + 148);
+  const castleFlat = 1 - THREE.MathUtils.smoothstep(castleDist, 32, 62);
+  h = THREE.MathUtils.lerp(h, 5.2, castleFlat);
   return h;
 }
 
@@ -1770,4 +1774,174 @@ export function buildWildWatchBeacon(): THREE.Group {
 
   return g;
 }
+
+export function buildGalbatorixCastle(): { group: THREE.Group; crownRing: THREE.Mesh } {
+  const g = new THREE.Group();
+  const obsidianMat = new THREE.MeshStandardMaterial({ color: '#181920', roughness: 0.62, metalness: 0.36 });
+  const basaltMat = new THREE.MeshStandardMaterial({ color: '#24252e', roughness: 0.86, metalness: 0.22 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#2b2e38', roughness: 0.44, metalness: 0.78 });
+  const crimsonMat = new THREE.MeshStandardMaterial({ color: '#8e1f24', roughness: 0.78, side: THREE.DoubleSide });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#c49642', roughness: 0.38, metalness: 0.82 });
+  const rubyGlowMat = new THREE.MeshBasicMaterial({ color: '#ff3d47' });
+  const emberMat = new THREE.MeshBasicMaterial({ color: '#ff7d3a' });
+
+  // Massive stepped basalt foundation & inner courtyard (deep skirt blends seamlessly into terrain)
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(56, 12, 48), basaltMat);
+  plinth.position.y = -5.2;
+  plinth.receiveShadow = true;
+  g.add(plinth);
+
+  const upperCourtyard = new THREE.Mesh(new THREE.BoxGeometry(46, 3.0, 38), obsidianMat);
+  upperCourtyard.position.y = 0.6;
+  upperCourtyard.receiveShadow = true;
+  g.add(upperCourtyard);
+
+  // Grand stone approach ramp facing +Z (toward the arena)
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(12, 2.4, 16), basaltMat);
+  ramp.position.set(0, -0.3, 28);
+  ramp.rotation.x = 0.14;
+  ramp.receiveShadow = true;
+  g.add(ramp);
+
+  // Outer gothic curtain walls enclosing the castle
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(44, 11.5, 2.8), obsidianMat);
+  backWall.position.set(0, 6.2, -18.5);
+  backWall.castShadow = true;
+  g.add(backWall);
+
+  [-21.5, 21.5].forEach((wx) => {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 10.5, 36), obsidianMat);
+    sideWall.position.set(wx, 5.7, -1);
+    sideWall.castShadow = true;
+    g.add(sideWall);
+  });
+
+  // Front curtain walls flanking the open gatehouse
+  [-13.5, 13.5].forEach((fx) => {
+    const frontSeg = new THREE.Mesh(new THREE.BoxGeometry(15, 10.5, 2.8), obsidianMat);
+    frontSeg.position.set(fx, 5.7, 17.5);
+    frontSeg.castShadow = true;
+    g.add(frontSeg);
+  });
+
+  // Battlement merlons along the curtain walls
+  for (let mx = -18; mx <= 18; mx += 4.5) {
+    const backM = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 1.4), basaltMat);
+    backM.position.set(mx, 12.8, -18.5);
+    g.add(backM);
+    if (Math.abs(mx) > 7) {
+      const frontM = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 1.4), basaltMat);
+      frontM.position.set(mx, 11.8, 17.5);
+      g.add(frontM);
+    }
+  }
+
+  // Towering gothic gatehouse arch facing +Z with crimson banners & blazing braziers
+  [-5.8, 5.8].forEach((gx) => {
+    const gateTower = new THREE.Mesh(new THREE.BoxGeometry(5.2, 20.5, 6.2), obsidianMat);
+    gateTower.position.set(gx, 10.2, 18.2);
+    gateTower.castShadow = true;
+    g.add(gateTower);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.4, 9.0, 4), ironMat);
+    spire.position.set(gx, 24.8, 18.2);
+    spire.rotation.y = Math.PI / 4;
+    g.add(spire);
+
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 8.6), crimsonMat);
+    banner.position.set(gx, 12.5, 21.45);
+    g.add(banner);
+
+    const brazierBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.7, 1.1, 8), ironMat);
+    brazierBowl.position.set(gx * 1.12, 2.8, 22.8);
+    g.add(brazierBowl);
+
+    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), emberMat);
+    flame.scale.set(0.8, 1.45, 0.8);
+    flame.position.set(gx * 1.12, 4.1, 22.8);
+    g.add(flame);
+  });
+
+  const gateBridge = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.8, 5.0), basaltMat);
+  gateBridge.position.set(0, 14.5, 18.2);
+  gateBridge.castShadow = true;
+  g.add(gateBridge);
+
+  const gateGlow = new THREE.PointLight('#ff4a3a', 26, 48, 1.4);
+  gateGlow.position.set(0, 6.5, 22.0);
+  g.add(gateGlow);
+
+  // 4 tall corner bastion towers with spiked roofs & gold trim
+  const corners: [number, number][] = [
+    [-21.5, -18.5],
+    [21.5, -18.5],
+    [-21.5, 17.5],
+    [21.5, 17.5],
+  ];
+  for (const [cx, cz] of corners) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.8, 24.5, 8), obsidianMat);
+    tower.position.set(cx, 12.0, cz);
+    tower.castShadow = true;
+    tower.receiveShadow = true;
+    g.add(tower);
+
+    const band = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.28, 6, 12), goldMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.set(cx, 22.5, cz);
+    g.add(band);
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.0, 10.5, 8), ironMat);
+    roof.position.set(cx, 29.2, cz);
+    roof.castShadow = true;
+    g.add(roof);
+  }
+
+  // Central soaring Black Throne Keep rising high over the valley
+  const keepBase = new THREE.Mesh(new THREE.BoxGeometry(18, 26, 16), obsidianMat);
+  keepBase.position.set(0, 14.0, -5.0);
+  keepBase.castShadow = true;
+  keepBase.receiveShadow = true;
+  g.add(keepBase);
+
+  // Gothic flying buttresses flanking the keep
+  [-10.2, 10.2].forEach((bx) => {
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(3.2, 16.5, 9.5), basaltMat);
+    buttress.position.set(bx, 9.2, -5.0);
+    buttress.castShadow = true;
+    g.add(buttress);
+
+    const bannerSide = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 12.0), crimsonMat);
+    bannerSide.position.set(bx * 0.72, 17.0, 3.2);
+    g.add(bannerSide);
+  });
+
+  // Upper royal throne turret
+  const upperKeep = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 7.8, 16, 8), obsidianMat);
+  upperKeep.position.set(0, 32.0, -5.0);
+  upperKeep.castShadow = true;
+  g.add(upperKeep);
+
+  // Crowned iron spire reaching ~52 m skyward
+  const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(7.2, 14, 8), ironMat);
+  mainSpire.position.set(0, 46.8, -5.0);
+  g.add(mainSpire);
+
+  // Rotating golden-crimson crown ring around the Throne Keep peak
+  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.35, 8, 28), goldMat);
+  crownRing.position.set(0, 38.5, -5.0);
+  crownRing.rotation.x = Math.PI * 0.45;
+  g.add(crownRing);
+
+  // Glowing crimson Eldunarí beacon orb crowning Galbatorix's Castle
+  const crownOrb = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 1), rubyGlowMat);
+  crownOrb.position.set(0, 55.2, -5.0);
+  g.add(crownOrb);
+
+  const keepGlow = new THREE.PointLight('#ff3b4a', 34, 85, 1.3);
+  keepGlow.position.set(0, 52.0, -5.0);
+  g.add(keepGlow);
+
+  return { group: g, crownRing };
+}
+
 
