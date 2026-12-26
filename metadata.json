@@ -1,0 +1,6 @@
+{
+  "name": "Čtyři hlasy nad popelem",
+  "description": "Hratelný 3D prototyp akční hry pro gamepad (Xbox / PlayStation) i klávesnici – drak a jezdec s úpravou pohlaví a vzhledu, plazmový dech, boj proti harpunové věži a telepatie bez mikrofonu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

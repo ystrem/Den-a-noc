@@ -1,0 +1,62 @@
+<div class="min-h-screen flex flex-col bg-[#0c0d10] text-[#ece9e3]">
+  <!-- Strict 3-zone Top Bar Contract -->
+  <header class="sticky top-0 z-40 h-[57px] flex items-center justify-between gap-8 px-6 bg-[#0e1014] border-b border-[#e8e5df]/10">
+    <a
+      href="#arena"
+      class="font-display text-base sm:text-lg font-semibold tracking-tight text-[#ece9e3] whitespace-nowrap shrink-0"
+      (click)="$event.preventDefault(); state.openMainMenu()"
+    >
+      Čtyři hlasy nad popelem
+    </a>
+
+    <nav class="flex items-center gap-6 text-sm font-medium">
+      @for (item of navItems; track item.id) {
+        <button
+          type="button"
+          class="whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 border-b"
+          [class.text-[#ece9e3]]="!state.inMainMenu() && state.activeView() === item.id"
+          [class.border-[#d96b27]]="!state.inMainMenu() && state.activeView() === item.id"
+          [class.text-[#98938a]]="state.inMainMenu() || state.activeView() !== item.id"
+          [class.border-transparent]="state.inMainMenu() || state.activeView() !== item.id"
+          [class.hover:text-[#ece9e3]]="state.inMainMenu() || state.activeView() !== item.id"
+          (click)="setView(item.id)"
+        >
+          {{ item.label }}
+        </button>
+      }
+    </nav>
+
+    <div class="flex items-center shrink-0">
+      <button
+        type="button"
+        class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#d96b27] text-[#0c0d10] hover:bg-[#e57c3b] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        (click)="state.inMainMenu() ? state.startGame() : state.openMainMenu()"
+      >
+        {{ state.inMainMenu() ? 'Hrát' : 'Hlavní menu' }}
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 relative">
+    <!-- Keep 3D world alive behind Main Menu and across tab switches -->
+    <div [hidden]="!state.inMainMenu() && state.activeView() !== 'arena'">
+      <app-arena-3d />
+    </div>
+
+    @if (state.inMainMenu()) {
+      <app-main-menu />
+    }
+
+    @if (!state.inMainMenu() && state.activeView() === 'editor') {
+      <app-character-editor />
+    }
+    @if (!state.inMainMenu() && state.activeView() === 'controls') {
+      <app-controls-panel />
+    }
+    @if (!state.inMainMenu() && state.activeView() === 'world') {
+      <app-world-panel />
+    }
+  </main>
+
+  <app-radial-menu />
+</div>
