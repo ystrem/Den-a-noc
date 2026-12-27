@@ -14,8 +14,63 @@ import {
   WORLD_BIOMES,
   WorldPing,
 } from '../models/game.data';
+import { EXTRA_CAVE_COORDS } from '../three/scene-builders';
 
 const STORAGE_KEY = 'ctyri-hlasy-state-v1';
+
+export type CaveStatus = 'free' | 'claimed' | 'sanctuary';
+
+export interface DragonCaveMeta {
+  id: string;
+  defaultName: string;
+  name: string;
+  x: number;
+  z: number;
+  isPrimary: boolean;
+  region: string;
+  status: CaveStatus;
+  favorite: boolean;
+  notes: string;
+  isCustom?: boolean;
+}
+
+const REGION_LABELS: string[] = [
+  'Západní okraj údolí',
+  'Východní vrchy',
+  'Severní štíty',
+  'Západní pláně',
+  'Jižní pustiny',
+  'Severovýchodní soutěska',
+  'Jihozápadní skály',
+];
+
+function buildDefaultCaves(): DragonCaveMeta[] {
+  const primary: DragonCaveMeta = {
+    id: 'cave-0',
+    defaultName: 'Velká jeskyně nad údolím',
+    name: 'Velká jeskyně nad údolím',
+    x: -86,
+    z: 48,
+    isPrimary: true,
+    region: REGION_LABELS[0],
+    status: 'sanctuary',
+    favorite: true,
+    notes: 'Hlavní hnízdo s přístupem pro draky i jezdce.',
+  };
+  const extras: DragonCaveMeta[] = EXTRA_CAVE_COORDS.map((c, idx) => ({
+    id: `cave-${idx + 1}`,
+    defaultName: c.name,
+    name: c.name,
+    x: c.x,
+    z: c.z,
+    isPrimary: false,
+    region: REGION_LABELS[idx + 1] ?? 'Vzdálený kraj',
+    status: 'free',
+    favorite: false,
+    notes: '',
+  }));
+  return [primary, ...extras];
+}
 
 export interface GalbatorixQuest {
   index: number;
@@ -57,6 +112,8 @@ export class GameState {
   readonly connectedGamepadCount = signal<number>(0);
   readonly playerAltitudes = signal<Record<'H1' | 'H2' | 'H3' | 'H4', number>>({ H1: 0, H2: 0, H3: 0, H4: 0 });
   readonly playerFlying = signal<Record<'H1' | 'H3', boolean>>({ H1: false, H3: false });
+  readonly playerHeat = signal<Record<'H1' | 'H3', number>>({ H1: 0, H3: 0 });
+  readonly playerBreathing = signal<Record<'H1' | 'H3', boolean>>({ H1: false, H3: false });
   readonly playerMounted = signal<Record<'H2' | 'H4', boolean>>({ H2: false, H4: false });
   readonly riderDistToDragon = signal<Record<'H2' | 'H4', number>>({ H2: 7, H4: 11 });
   readonly dragonGrounded = signal<Record<'H1' | 'H3', boolean>>({ H1: true, H3: false });
@@ -165,6 +222,16 @@ export class GameState {
   readonly shruikanAlive = signal(true);
   readonly shruikanNearby = signal(false);
   readonly shruikanHostile = signal(false);
+  // Interactive world map & dragon cave management (accessible to dragons & riders)
+  readonly caveMapOpen = signal(false);
+  readonly caveRecords = signal<DragonCaveMeta[]>(buildDefaultCaves());
+  readonly caveOccupants = signal<Record<string, ('H1' | 'H2' | 'H3' | 'H4')[]>>({});
+  readonly playerPositions = signal<Record<'H1' | 'H2' | 'H3' | 'H4', { x: number; z: number }>>({
+    H1: { x: -10, z: 14 },
+    H2: { x: -16, z: 12 },
+    H3: { x: 18, z: -18 },
+    H4: { x: 22, z: -22 },
+  });
   readonly activeGalbatorixQuest = computed<GalbatorixQuest | null>(() => {
     if (!this.galbatorixServing() || this.galbatorixAllDone()) return null;
     return GALBATORIX_QUESTS[this.galbatorixQuestIndex()] ?? null;
@@ -249,6 +316,56 @@ export class GameState {
       [slot]: { ...curr[slot], ...patch },
     }));
     this.persist();
+  }
+
+  updateCave(id: string, patch: Partial<Pick<DragonCaveMeta, 'name' | 'status' | 'favorite' | 'notes'>>): void {
+    this.caveRecords.update((list) =>
+      list.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    );
+    this.persist();
+  }
+
+  resetCaveRecords(): void {
+    this.caveRecords.set(buildDefaultCaves());
+    this.persist();
+  }
+
+  addCustomCave(name: string, x: number, z: number, notes = ''): DragonCaveMeta {
+    const cleanX = Math.max(-960, Math.min(960, Math.round(x)));
+    const cleanZ = Math.max(-960, Math.min(960, Math.round(z)));
+    const region = this.inferRegion(cleanX, cleanZ);
+    const id = `cave-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const cleanName = name.trim() || `Nová jeskyně (${region})`;
+    const record: DragonCaveMeta = {
+      id,
+      defaultName: cleanName,
+      name: cleanName,
+      x: cleanX,
+      z: cleanZ,
+      isPrimary: false,
+      region,
+      status: 'free',
+      favorite: false,
+      notes: notes.trim(),
+      isCustom: true,
+    };
+    this.caveRecords.update((list) => [...list, record]);
+    this.persist();
+    return record;
+  }
+
+  removeCustomCave(id: string): void {
+    this.caveRecords.update((list) => list.filter((c) => !(c.id === id && c.isCustom)));
+    this.persist();
+  }
+
+  private inferRegion(x: number, z: number): string {
+    if (Math.hypot(x, z) < 160) return 'Středové údolí';
+    const ns = z < -120 ? 'Severní' : z > 120 ? 'Jižní' : '';
+    const ew = x > 120 ? 'východní' : x < -120 ? 'západní' : '';
+    if (ns && ew) return `${ns}${ew} kraj`;
+    if (ns) return `${ns} kraj`;
+    return `${ew ? ew.charAt(0).toUpperCase() + ew.slice(1) : 'Daleký'} kraj`;
   }
 
   toggleVoiceMute(channel: CommsChannel): void {
@@ -344,6 +461,8 @@ export class GameState {
     this.shruikanAlive.set(true);
     this.shruikanNearby.set(false);
     this.shruikanHostile.set(false);
+    this.playerHeat.set({ H1: 0, H3: 0 });
+    this.playerBreathing.set({ H1: false, H3: false });
     this.heatLevel.set(0);
     this.soldierLoyalty.set(72);
     this.soldierOrder.set('Obrana');
@@ -360,6 +479,17 @@ export class GameState {
         gamepadPlatform: this.gamepadPlatform(),
         playerCount: this.playerCount(),
         roadmapDone: this.roadmap().filter((r) => r.done).map((r) => r.id),
+        caves: this.caveRecords().map((c) => ({
+          id: c.id,
+          name: c.name,
+          status: c.status,
+          favorite: c.favorite,
+          notes: c.notes,
+          x: c.x,
+          z: c.z,
+          region: c.region,
+          isCustom: c.isCustom === true,
+        })),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -377,6 +507,17 @@ export class GameState {
         gamepadPlatform?: GamepadPlatform;
         playerCount?: number;
         roadmapDone?: string[];
+        caves?: {
+          id: string;
+          name?: string;
+          status?: CaveStatus;
+          favorite?: boolean;
+          notes?: string;
+          x?: number;
+          z?: number;
+          region?: string;
+          isCustom?: boolean;
+        }[];
       };
       if (parsed.dragons?.H1 && parsed.dragons?.H3) {
         this.dragons.set(parsed.dragons);
@@ -393,6 +534,42 @@ export class GameState {
       if (Array.isArray(parsed.roadmapDone)) {
         const doneSet = new Set(parsed.roadmapDone);
         this.roadmap.update((steps) => steps.map((s) => ({ ...s, done: doneSet.has(s.id) })));
+      }
+      if (Array.isArray(parsed.caves)) {
+        const byId = new Map(parsed.caves.map((c) => [c.id, c]));
+        this.caveRecords.update((defaults) => {
+          const merged = defaults.map((def) => {
+            const saved = byId.get(def.id);
+            if (!saved) return def;
+            const validStatus: CaveStatus =
+              saved.status === 'claimed' || saved.status === 'sanctuary' || saved.status === 'free'
+                ? saved.status
+                : def.status;
+            return {
+              ...def,
+              name: typeof saved.name === 'string' && saved.name.trim() ? saved.name.trim() : def.name,
+              status: validStatus,
+              favorite: typeof saved.favorite === 'boolean' ? saved.favorite : def.favorite,
+              notes: typeof saved.notes === 'string' ? saved.notes : def.notes,
+            };
+          });
+          const extras: DragonCaveMeta[] = parsed.caves!
+            .filter((c) => c.isCustom && typeof c.x === 'number' && typeof c.z === 'number')
+            .map((c) => ({
+              id: c.id,
+              defaultName: c.name?.trim() || 'Vlastní jeskyně',
+              name: c.name?.trim() || 'Vlastní jeskyně',
+              x: c.x!,
+              z: c.z!,
+              isPrimary: false,
+              region: c.region || this.inferRegion(c.x!, c.z!),
+              status: c.status === 'claimed' || c.status === 'sanctuary' ? c.status : 'free',
+              favorite: Boolean(c.favorite),
+              notes: typeof c.notes === 'string' ? c.notes : '',
+              isCustom: true,
+            }));
+          return [...merged, ...extras];
+        });
       }
     } catch {
       /* ignore invalid cache */

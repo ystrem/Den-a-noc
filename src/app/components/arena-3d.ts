@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GALBATORIX_QUESTS, GameState } from '../services/game-state';
 import { AudioSynth } from '../services/audio-synth';
+import { CaveMap } from './cave-map';
 import {
   CAVE_ELEVATION,
   DragonRig,
@@ -141,6 +142,9 @@ interface DragonActor {
   roarTimer: number;
   flameOuter: THREE.Mesh;
   flameInner: THREE.Mesh;
+  flameShockRing: THREE.Mesh;
+  shockTimer: number;
+  breathShake: number;
   camYaw: number;
   camPitch: number;
   hp: number;
@@ -207,7 +211,7 @@ const _dummy = new THREE.Object3D();
 @Component({
   selector: 'app-arena-3d',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule],
+  imports: [MatIconModule, CaveMap],
   host: {
     '(window:keydown)': 'onKeyDown($event)',
     '(window:keyup)': 'onKeyUp($event)',
@@ -258,12 +262,25 @@ const _dummy = new THREE.Object3D();
 
           <!-- Per-player corner HUD cards & individual bottom action bars -->
           @for (pane of uiPanes(); track pane.slot) {
+            @if ((pane.slot === 'H1' || pane.slot === 'H3') && state.playerBreathing()[pane.slot]) {
+              <div
+                class="absolute pointer-events-none transition-opacity duration-150"
+                [style.left.%]="pane.cssLeft"
+                [style.top.%]="pane.cssTop"
+                [style.width.%]="pane.cssW"
+                [style.height.%]="pane.cssH"
+                [style.boxShadow]="'inset 0 0 64px ' + state.dragons()[pane.slot].plasmaColor + '55'"
+              ></div>
+            }
             <div
               class="absolute p-2.5"
               [style.left.%]="pane.cssLeft"
               [style.top.%]="pane.cssTop"
             >
-              <div class="bg-[#0d0f13]/88 border border-[#e8e5df]/14 rounded-lg px-2.5 py-1.5 text-[11px] min-w-[165px]">
+              <div
+                class="bg-[#0d0f13]/88 border rounded-lg px-2.5 py-1.5 text-[11px] min-w-[165px] transition-colors duration-150"
+                [style.borderColor]="(pane.slot === 'H1' || pane.slot === 'H3') && state.playerBreathing()[pane.slot] ? state.dragons()[pane.slot].plasmaColor : 'rgba(232,229,223,0.14)'"
+              >
                 <div class="flex items-baseline justify-between gap-2">
                   <span class="font-display font-semibold text-[#ece9e3] whitespace-nowrap">{{ getSlotName(pane.slot) }}</span>
                   <span class="font-mono-tech text-[10px]" [style.color]="getSlotAccent(pane.slot)">{{ pane.slot }}</span>
@@ -298,6 +315,20 @@ const _dummy = new THREE.Object3D();
                   {{ state.playerControls()[pane.slot] }}
                 </div>
                 @if (pane.slot === 'H1' || pane.slot === 'H3') {
+                  <div class="mt-1 flex items-center gap-1.5">
+                    <mat-icon
+                      class="!text-[11px] !w-[11px] !h-[11px] shrink-0"
+                      [style.color]="state.playerHeat()[pane.slot] >= 80 ? '#ff4a3a' : state.dragons()[pane.slot].plasmaColor"
+                    >local_fire_department</mat-icon>
+                    <div class="h-1 flex-1 rounded-full bg-[#242832] overflow-hidden">
+                      <div
+                        class="h-full transition-all duration-100"
+                        [style.width.%]="state.playerHeat()[pane.slot]"
+                        [style.background]="state.playerHeat()[pane.slot] >= 80 ? '#ff4a3a' : state.dragons()[pane.slot].plasmaColor"
+                      ></div>
+                    </div>
+                    <span class="font-mono-tech text-[9px] text-[#a8a49c] tabular-nums w-6 text-right">{{ MathRound(state.playerHeat()[pane.slot]) }}%</span>
+                  </div>
                   @if (state.dragonRiderSight()[pane.slot]) {
                     <div class="mt-1 pt-1 border-t border-[#e8e5df]/10 flex items-center gap-1 text-[9px] font-mono-tech text-[#8ad1e8] whitespace-nowrap">
                       <mat-icon class="!text-[11px] !w-[11px] !h-[11px]">visibility</mat-icon>
@@ -386,8 +417,9 @@ const _dummy = new THREE.Object3D();
                   @if (pane.slot === 'H1' || pane.slot === 'H3') {
                     <button
                       type="button"
-                      class="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg text-[#0c0d10] hover:brightness-110 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      [style.backgroundColor]="getSlotAccent(pane.slot)"
+                      class="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg text-[#0c0d10] hover:brightness-110 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      [style.backgroundColor]="state.playerBreathing()[pane.slot] ? state.dragons()[pane.slot].plasmaColor : getSlotAccent(pane.slot)"
+                      [style.boxShadow]="state.playerBreathing()[pane.slot] ? '0 0 14px ' + state.dragons()[pane.slot].plasmaColor : 'none'"
                       (pointerdown)="startFlame(pane.slot)"
                       (pointerup)="stopFlame(pane.slot)"
                       (pointerleave)="stopFlame(pane.slot)"
@@ -629,6 +661,15 @@ const _dummy = new THREE.Object3D();
 
           <button
             type="button"
+            class="flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg text-[#7fd6ba] hover:bg-[#1b1f27] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            (click)="state.caveMapOpen.set(!state.caveMapOpen())"
+          >
+            <mat-icon class="!text-[14px] !w-[14px] !h-[14px]">map</mat-icon>
+            Mapa (G)
+          </button>
+
+          <button
+            type="button"
             class="flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg text-[#f3a65e] hover:bg-[#1b1f27] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             (click)="state.resetArena()"
           >
@@ -664,6 +705,10 @@ const _dummy = new THREE.Object3D();
             <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">{{ state.soundMuted() ? 'volume_off' : 'volume_up' }}</mat-icon>
           </button>
         </div>
+
+        @if (state.caveMapOpen()) {
+          <app-cave-map (closed)="state.caveMapOpen.set(false)" />
+        }
 
         @if (state.shruikanAlive() && state.shruikanNearby()) {
           <div class="absolute top-[52px] left-1/2 -translate-x-1/2 z-20 w-[260px] bg-[#0d0f16]/90 border border-[#6dd6ff]/45 rounded-xl px-3 py-1.5 pointer-events-none">
@@ -786,10 +831,17 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private readonly lavaCenter = new THREE.Vector3(42, 0, 44);
   private readonly cavePos = new THREE.Vector3(-86, 0, 48);
   private readonly caveRotY = Math.atan2(86, -48);
-  private readonly dragonCaves: { x: number; z: number; rotY: number; isPrimary: boolean }[] = [
-    { x: -86, z: 48, rotY: Math.atan2(86, -48), isPrimary: true },
-    ...EXTRA_CAVE_COORDS.map((c) => ({ x: c.x, z: c.z, rotY: Math.atan2(-c.x, -c.z), isPrimary: false })),
+  private dragonCaves: { id: string; x: number; z: number; rotY: number; isPrimary: boolean; isCustom?: boolean }[] = [
+    { id: 'cave-0', x: -86, z: 48, rotY: Math.atan2(86, -48), isPrimary: true },
+    ...EXTRA_CAVE_COORDS.map((c, idx) => ({
+      id: `cave-${idx + 1}`,
+      x: c.x,
+      z: c.z,
+      rotY: Math.atan2(-c.x, -c.z),
+      isPrimary: false,
+    })),
   ];
+  private customCaveMeshes = new Map<string, THREE.Group>();
   private readonly campPos = new THREE.Vector3(-14, 0, 114);
   private readonly campRadius = 24;
   private readonly shelterPos = new THREE.Vector3(-46, 0, 126);
@@ -851,8 +903,10 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       if (this.dragons) {
         applyDragonAppearance(this.dragons.H1.rig, h1);
         (this.dragons.H1.flameOuter.material as THREE.MeshBasicMaterial).color.set(h1.plasmaColor);
+        (this.dragons.H1.flameShockRing.material as THREE.MeshBasicMaterial).color.set(h1.plasmaColor);
         applyDragonAppearance(this.dragons.H3.rig, h3);
         (this.dragons.H3.flameOuter.material as THREE.MeshBasicMaterial).color.set(h3.plasmaColor);
+        (this.dragons.H3.flameShockRing.material as THREE.MeshBasicMaterial).color.set(h3.plasmaColor);
       }
     });
 
@@ -883,6 +937,13 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     });
 
     effect(() => {
+      const records = this.state.caveRecords();
+      if (this.scene) {
+        this.syncCustomCaves(records);
+      }
+    });
+
+    effect(() => {
       const act = this.state.pendingAction();
       if (!act || act.seq === this.lastActionSeq || !this.scene) return;
       this.lastActionSeq = act.seq;
@@ -893,6 +954,14 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         this.riders.H2.shieldTimer = 5.0;
       } else if (act.type === 'flameBurst') {
         this.firePlasmaBurst('H1');
+      } else if (act.type === 'pingCave') {
+        const p = act.payload as { x: number; z: number; caveName?: string; color?: string };
+        this.spawnBeacon(p.x, p.z, p.color ?? '#5ee0b0');
+        this.audio.playTelepathyPing('high');
+        this.showDamage(`Jeskyně označena: ${p.caveName ?? 'Dračí jeskyně'}`);
+      } else if (act.type === 'teleportCave') {
+        const p = act.payload as { caveId: string; x: number; z: number; who: 'all' | 'dragons' | 'riders'; caveName?: string };
+        this.teleportToCave(p.caveId, p.x, p.z, p.who, p.caveName ?? 'Dračí jeskyně');
       } else if (act.type === 'reset') {
         this.resetEntities();
       }
@@ -1251,6 +1320,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       caveMountain.rotation.y = cave.rotY;
       this.scene.add(caveMountain);
     }
+    this.syncCustomCaves(this.state.caveRecords());
 
     // Fortified War Camp on the flat south meadow clearing
     const warCamp = buildWarCamp();
@@ -1740,6 +1810,19 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       );
       rig.muzzleSocket.add(flameInner);
 
+      const flameShockRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.95, 0.14, 8, 24),
+        new THREE.MeshBasicMaterial({
+          color: app.plasmaColor,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      flameShockRing.position.z = 0.6;
+      rig.muzzleSocket.add(flameShockRing);
+
       this.scene.add(rig.root);
       return {
         slot,
@@ -1757,6 +1840,9 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         roarTimer: 0,
         flameOuter,
         flameInner,
+        flameShockRing,
+        shockTimer: 0,
+        breathShake: 0,
         camYaw: yaw + Math.PI,
         camPitch: 0.25,
         hp: slot === 'H3' ? 180 : 260,
@@ -1896,6 +1982,16 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         H1: this.dragons.H1.isFlying,
         H3: this.dragons.H3.isFlying,
       });
+      this.state.playerHeat.set({
+        H1: this.dragons.H1.heat,
+        H3: this.dragons.H3.heat,
+      });
+      this.state.playerBreathing.set({
+        H1: this.dragons.H1.isBreathing && this.dragons.H1.heat < 100,
+        H3: this.dragons.H3.isBreathing && this.dragons.H3.heat < 100,
+      });
+      this.state.heatLevel.set(Math.round(this.dragons.H1.heat));
+      this.state.isBreathingFlame.set(this.dragons.H1.isBreathing);
       this.state.playerMounted.set({
         H2: this.riders.H2.isMounted,
         H4: this.riders.H4.isMounted,
@@ -1939,6 +2035,28 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       this.state.dragonHp.set(h1Pct);
       this.state.riderHp.set(h2Pct);
       this.state.altitude.set(this.dragons.H1.alt);
+      this.state.playerPositions.set({
+        H1: { x: Math.round(this.dragons.H1.pos.x), z: Math.round(this.dragons.H1.pos.z) },
+        H2: { x: Math.round(this.riders.H2.pos.x), z: Math.round(this.riders.H2.pos.z) },
+        H3: { x: Math.round(this.dragons.H3.pos.x), z: Math.round(this.dragons.H3.pos.z) },
+        H4: { x: Math.round(this.riders.H4.pos.x), z: Math.round(this.riders.H4.pos.z) },
+      });
+      // Compute which players are currently inside each dragon cave (including custom caves)
+      const occupants: Record<string, ('H1' | 'H2' | 'H3' | 'H4')[]> = {};
+      for (const cave of this.dragonCaves) {
+        const inside: ('H1' | 'H2' | 'H3' | 'H4')[] = [];
+        const checkIn = (x: number, z: number): boolean => {
+          if (Math.abs(x - cave.x) > 34 || Math.abs(z - cave.z) > 34) return false;
+          const { lx, lz } = this.toSpecificCaveLocal(cave, x, z);
+          return Math.abs(lx) < 17.5 && lz > -25 && lz < 18.0;
+        };
+        if (this.dragons.H1.alive && checkIn(this.dragons.H1.pos.x, this.dragons.H1.pos.z)) inside.push('H1');
+        if (this.riders.H2.alive && !this.riders.H2.isMounted && checkIn(this.riders.H2.pos.x, this.riders.H2.pos.z)) inside.push('H2');
+        if (this.dragons.H3.alive && checkIn(this.dragons.H3.pos.x, this.dragons.H3.pos.z)) inside.push('H3');
+        if (this.riders.H4.alive && !this.riders.H4.isMounted && checkIn(this.riders.H4.pos.x, this.riders.H4.pos.z)) inside.push('H4');
+        if (inside.length > 0) occupants[cave.id] = inside;
+      }
+      this.state.caveOccupants.set(occupants);
     }
 
     if (this.isSoftwareGl) {
@@ -2222,37 +2340,50 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       // Flame VFX & damage
       if (d.isBreathing && d.heat < 100) {
         d.heat = Math.min(100, d.heat + this.state.flameHeatRate() * dt);
+        const heat01 = d.heat / 100;
         if (d.heat >= 100) {
+          this.audio.playPlasmaOverheat();
+          this.showDamage(`${slot}: přehřátí plazmy!`);
           if (this.isHumanSlot(slot)) this.stopFlame(slot);
           else d.isBreathing = false;
         }
-        const range = this.state.flameRange();
-        const cone = this.state.flameCone();
+        const range = this.state.flameRange() * (0.94 + Math.sin(this.elapsed * 32) * 0.08 + heat01 * 0.14);
+        const cone = this.state.flameCone() * (0.94 + Math.cos(this.elapsed * 28) * 0.08 + heat01 * 0.12);
         d.flameOuter.scale.set(cone, cone, range);
-        d.flameInner.scale.set(cone * 0.55, cone * 0.55, range * 0.88);
-        (d.flameOuter.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(this.elapsed * 30) * 0.1;
-        (d.flameInner.material as THREE.MeshBasicMaterial).opacity = 0.75 + Math.cos(this.elapsed * 26) * 0.1;
-        d.rig.flameLight.intensity = 18;
+        d.flameInner.scale.set(cone * 0.56, cone * 0.56, range * 0.9);
+        (d.flameOuter.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(this.elapsed * 34) * 0.12;
+        (d.flameInner.material as THREE.MeshBasicMaterial).opacity = 0.8 + Math.cos(this.elapsed * 30) * 0.12;
+        d.rig.flameLight.intensity = 17 + Math.sin(this.elapsed * 38) * 6 + heat01 * 6;
+        d.rig.plasmaMat.emissiveIntensity = 3.2 + heat01 * 1.4 + Math.sin(this.elapsed * 36) * 0.4;
+        d.rig.eyeMat.emissiveIntensity = 4.2 + heat01 * 1.2;
+        d.breathShake = Math.max(d.breathShake, 0.24 + heat01 * 0.26);
+
+        if (this.isHumanSlot(slot)) {
+          this.audio.updateFlameLoopIntensity(heat01);
+        }
 
         d.rig.muzzleSocket.getWorldPosition(_vec3A);
         d.rig.muzzleSocket.getWorldDirection(_vec3B);
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 6; k++) {
           const e = this.emberData.find((p) => p.age >= p.maxAge);
           if (!e) break;
           e.pos.copy(_vec3A);
-          e.vel.copy(_vec3B).multiplyScalar(20 + Math.random() * 10).add(_vec3C.set((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4));
+          e.vel.copy(_vec3B).multiplyScalar(22 + Math.random() * 14).add(_vec3C.set((Math.random() - 0.5) * 5.2, (Math.random() - 0.5) * 5.2, (Math.random() - 0.5) * 5.2));
           e.age = 0;
-          e.maxAge = 0.5 + Math.random() * 0.3;
+          e.maxAge = 0.45 + Math.random() * 0.35;
         }
+        let burnedSomething = false;
         if (this.state.towerHp() > 0 && _vec3A.distanceTo(this.tower.group.position) < range + 10) {
           this.state.towerHp.update((hp) => Math.max(0, hp - this.state.flameDps() * dt));
-          this.tower.coreMat.emissiveIntensity = 4.6;
+          this.tower.coreMat.emissiveIntensity = 5.2;
+          burnedSomething = true;
         }
         // Flame burns Watchtowers
         for (const wt of this.watchtowers) {
           if (!wt.alive) continue;
           if (Math.hypot(_vec3A.x - wt.pos.x, _vec3A.z - wt.pos.z) < range + 8) {
             this.damageWatchtower(wt, this.state.flameDps() * dt, slot, true);
+            burnedSomething = true;
           }
         }
         // Flame damages nearby soldiers & elite champions
@@ -2260,11 +2391,16 @@ export class Arena3D implements AfterViewInit, OnDestroy {
           if (!s.alive) continue;
           if (_vec3A.distanceTo(s.pos) < range + 3) {
             this.damageSoldier(s, this.state.flameDps() * dt, slot, true);
+            burnedSomething = true;
           }
         }
         // Flame burns colossal Shruikan
         if (this.shruikan?.alive && _vec3A.distanceTo(this.shruikan.pos) < range + 12) {
           this.damageShruikan(this.state.flameDps() * dt, slot, true);
+          burnedSomething = true;
+        }
+        if (burnedSomething && this.isHumanSlot(slot)) {
+          this.audio.playPlasmaSizzle();
         }
       } else {
         d.heat = Math.max(0, d.heat - 24 * dt);
@@ -2281,6 +2417,19 @@ export class Arena3D implements AfterViewInit, OnDestroy {
           dt
         );
         d.rig.flameLight.intensity = THREE.MathUtils.damp(d.rig.flameLight.intensity, 0, 10, dt);
+        d.rig.plasmaMat.emissiveIntensity = THREE.MathUtils.damp(d.rig.plasmaMat.emissiveIntensity, 2.2, 8, dt);
+        d.rig.eyeMat.emissiveIntensity = THREE.MathUtils.damp(d.rig.eyeMat.emissiveIntensity, 3.0, 8, dt);
+        d.breathShake = Math.max(0, d.breathShake - dt * 1.9);
+      }
+
+      // Muzzle plasma shockwave ring animation
+      if (d.shockTimer > 0) {
+        d.shockTimer = Math.max(0, d.shockTimer - dt);
+        const progress = 1 - d.shockTimer / 0.36;
+        d.flameShockRing.scale.setScalar(0.6 + progress * 3.4);
+        (d.flameShockRing.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.85;
+      } else {
+        (d.flameShockRing.material as THREE.MeshBasicMaterial).opacity = 0;
       }
     });
 
@@ -2738,6 +2887,18 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     }
     const minY = groundHeightAt(_desiredCamPos.x, _desiredCamPos.z) + 1.8;
     if (_desiredCamPos.y < minY) _desiredCamPos.y = minY;
+    // Apply subtle plasma breath tremor to the breathing dragon (and its mounted rider)
+    const shakeSource =
+      slot === 'H1' || slot === 'H3'
+        ? this.dragons[slot].breathShake
+        : this.riders[slot].isMounted
+          ? this.dragons[this.riders[slot].mountSlot].breathShake * 0.8
+          : 0;
+    if (shakeSource > 0.01) {
+      const amp = shakeSource * 0.42;
+      _desiredCamPos.x += Math.sin(this.elapsed * 53) * amp;
+      _desiredCamPos.y += Math.cos(this.elapsed * 61) * amp;
+    }
     this.sharedCam.position.copy(_desiredCamPos);
     this.sharedCam.lookAt(_camTarget);
   }
@@ -2776,18 +2937,36 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     this.projectiles.push({ mesh, vel: dir.multiplyScalar(38), ttl: 3.6, friendly: false, owner: 'tower', damage: 22 });
   }
 
+  private spawnPlasmaIgnitionBurst(slot: 'H1' | 'H3'): void {
+    const d = this.dragons[slot];
+    d.shockTimer = 0.36;
+    d.breathShake = Math.max(d.breathShake, 0.72);
+    d.rig.flameLight.intensity = 28;
+    d.rig.muzzleSocket.getWorldPosition(_vec3A);
+    d.rig.muzzleSocket.getWorldDirection(_vec3B);
+    for (let k = 0; k < 14; k++) {
+      const e = this.emberData.find((p) => p.age >= p.maxAge);
+      if (!e) break;
+      e.pos.copy(_vec3A);
+      e.vel.copy(_vec3B).multiplyScalar(16 + Math.random() * 18).add(_vec3C.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9));
+      e.age = 0;
+      e.maxAge = 0.4 + Math.random() * 0.35;
+    }
+  }
+
   private firePlasmaBurst(slot: 'H1' | 'H3'): void {
     const d = this.dragons[slot];
     if (!d.alive) return;
     d.rig.muzzleSocket.getWorldPosition(_vec3A);
     d.rig.muzzleSocket.getWorldDirection(_vec3B);
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.85, 10, 10),
+      new THREE.SphereGeometry(0.95, 12, 12),
       new THREE.MeshBasicMaterial({ color: this.state.dragons()[slot].plasmaColor })
     );
     mesh.position.copy(_vec3A);
     this.scene.add(mesh);
     this.projectiles.push({ mesh, vel: _vec3B.clone().multiplyScalar(42), ttl: 2.2, friendly: true, owner: slot, damage: 85 });
+    this.spawnPlasmaIgnitionBurst(slot);
     this.audio.playFlameBurst();
   }
 
@@ -2798,9 +2977,15 @@ export class Arena3D implements AfterViewInit, OnDestroy {
 
   // Controls
   startFlame(slot: 'H1' | 'H3'): void {
-    if (!this.dragons[slot].alive) return;
+    const d = this.dragons[slot];
+    if (!d.alive || d.heat >= 98) return;
+    const wasOff = !d.isBreathing;
     this.flameHoldUi[slot] = true;
-    this.dragons[slot].isBreathing = true;
+    d.isBreathing = true;
+    if (wasOff) {
+      this.spawnPlasmaIgnitionBurst(slot);
+      this.audio.playPlasmaIgnite();
+    }
     this.audio.startFlameLoop();
   }
 
@@ -3963,7 +4148,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     if (Math.hypot(wx - this.cathedralPos.x, wz - this.cathedralPos.z) < 30 + extraPad) return true;
     if (Math.hypot(wx - this.cavePos.x, wz - this.cavePos.z) < 46 + extraPad) return true;
     if (Math.hypot(wx - (this.cavePos.x + 28), wz - (this.cavePos.z - 16)) < 26 + extraPad) return true;
-    if (EXTRA_CAVE_COORDS.some((c) => Math.hypot(wx - c.x, wz - c.z) < 46 + extraPad)) return true;
+    if (this.dragonCaves.some((c) => Math.hypot(wx - c.x, wz - c.z) < 46 + extraPad)) return true;
     if (Math.hypot(wx - this.campPos.x, wz - this.campPos.z) < 34 + extraPad) return true;
     if (Math.hypot(wx - this.shelterPos.x, wz - this.shelterPos.z) < 20 + extraPad) return true;
     if (Math.hypot(wx - this.castlePos.x, wz - this.castlePos.z) < 50 + extraPad) return true;
@@ -4157,6 +4342,8 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       d.targetAlt = slot === 'H3' ? 12 : 0;
       d.heat = 0;
       d.isBreathing = false;
+      d.shockTimer = 0;
+      d.breathShake = 0;
       d.clawTimer = 0;
       d.roarTimer = 0;
       d.hitFlash = 0;
@@ -4411,12 +4598,109 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     } else if (e.code === 'Tab' && !e.repeat && !this.state.inMainMenu()) {
       e.preventDefault();
       this.state.radialOpen.set(!this.state.radialOpen());
+    } else if (e.code === 'KeyG' && !e.repeat && !this.state.inMainMenu()) {
+      this.state.caveMapOpen.update((v) => !v);
     } else if (e.code === 'KeyH' && !e.repeat) {
       this.state.dockCollapsed.update((v) => !v);
     } else if (e.code === 'Escape') {
+      this.state.caveMapOpen.set(false);
       this.state.radialOpen.set(false);
       this.state.ancientWheelOpen.set(false);
     }
+  }
+
+  private syncCustomCaves(records: { id: string; x: number; z: number; isCustom?: boolean }[]): void {
+    const customRecords = records.filter((r) => r.isCustom);
+    const activeIds = new Set(customRecords.map((r) => r.id));
+
+    for (const [id, mesh] of this.customCaveMeshes.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(mesh);
+        this.customCaveMeshes.delete(id);
+      }
+    }
+    this.dragonCaves = this.dragonCaves.filter((c) => !c.isCustom || activeIds.has(c.id));
+
+    for (const rec of customRecords) {
+      if (this.customCaveMeshes.has(rec.id)) continue;
+      const rotY = Math.atan2(-rec.x, -rec.z);
+      const caveMountain = buildGreatCaveMountain(false);
+      caveMountain.position.set(rec.x, groundHeightAt(rec.x, rec.z), rec.z);
+      caveMountain.rotation.y = rotY;
+      this.scene.add(caveMountain);
+      this.customCaveMeshes.set(rec.id, caveMountain);
+      this.dragonCaves.push({ id: rec.id, x: rec.x, z: rec.z, rotY, isPrimary: false, isCustom: true });
+    }
+  }
+
+  private teleportToCave(caveId: string, x: number, z: number, who: 'all' | 'dragons' | 'riders', caveName: string): void {
+    const idx = Number.parseInt(caveId.replace('cave-', ''), 10);
+    const cave =
+      this.dragonCaves.find((c) => c.id === caveId) ??
+      (Number.isFinite(idx) ? this.dragonCaves[idx] : undefined) ?? {
+        id: caveId,
+        x,
+        z,
+        rotY: Math.atan2(-x, -z),
+        isPrimary: false,
+      };
+    const floorY = groundHeightAt(cave.x, cave.z) + CAVE_ELEVATION + 0.4;
+    const faceYaw = cave.rotY + Math.PI;
+    const moveDragons = who === 'all' || who === 'dragons';
+    const moveRiders = who === 'all' || who === 'riders';
+
+    if (moveDragons) {
+      if (this.dragons.H1.alive && this.isHumanSlot('H1')) {
+        const pt = this.specificCaveLocalToWorld(cave, -4.2, -3.5);
+        this.dragons.H1.pos.set(pt.x, floorY, pt.z);
+        this.dragons.H1.yaw = faceYaw;
+        this.dragons.H1.camYaw = cave.rotY;
+        this.dragons.H1.isFlying = false;
+        this.dragons.H1.targetAlt = 0;
+        this.dragons.H1.alt = 0;
+      }
+      if (this.dragons.H3.alive && this.isHumanSlot('H3')) {
+        const pt = this.specificCaveLocalToWorld(cave, 4.2, -3.5);
+        this.dragons.H3.pos.set(pt.x, floorY, pt.z);
+        this.dragons.H3.yaw = faceYaw;
+        this.dragons.H3.camYaw = cave.rotY;
+        this.dragons.H3.isFlying = false;
+        this.dragons.H3.targetAlt = 0;
+        this.dragons.H3.alt = 0;
+      }
+    }
+
+    if (moveRiders) {
+      if (this.riders.H2.alive && this.isHumanSlot('H2')) {
+        if (this.riders.H2.isMounted && who === 'riders') {
+          this.riders.H2.isMounted = false;
+          this.state.playerMounted.update((m) => ({ ...m, H2: false }));
+          this.state.isMounted.set(false);
+        }
+        if (!this.riders.H2.isMounted) {
+          const pt = this.specificCaveLocalToWorld(cave, -2.5, 4.5);
+          this.riders.H2.pos.set(pt.x, floorY, pt.z);
+          this.riders.H2.yaw = faceYaw;
+          this.riders.H2.camYaw = cave.rotY;
+        }
+      }
+      if (this.riders.H4.alive && this.isHumanSlot('H4')) {
+        if (this.riders.H4.isMounted && who === 'riders') {
+          this.riders.H4.isMounted = false;
+          this.state.playerMounted.update((m) => ({ ...m, H4: false }));
+        }
+        if (!this.riders.H4.isMounted) {
+          const pt = this.specificCaveLocalToWorld(cave, 2.5, 4.5);
+          this.riders.H4.pos.set(pt.x, floorY, pt.z);
+          this.riders.H4.yaw = faceYaw;
+          this.riders.H4.camYaw = cave.rotY;
+        }
+      }
+    }
+
+    this.audio.playTelepathyPing('resonant');
+    const whoLabel = who === 'riders' ? 'Jezdec vstoupil' : who === 'dragons' ? 'Drak vstoupil' : 'Skupina vstoupila';
+    this.showDamage(`${whoLabel} do jeskyně: ${caveName}`);
   }
 
   onKeyUp(e: KeyboardEvent): void {
