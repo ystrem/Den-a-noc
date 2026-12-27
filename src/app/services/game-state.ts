@@ -17,6 +17,27 @@ import {
 
 const STORAGE_KEY = 'ctyri-hlasy-state-v1';
 
+export interface GalbatorixQuest {
+  index: number;
+  title: string;
+  desc: string;
+  x: number;
+  z: number;
+}
+
+export const GALBATORIX_QUESTS: GalbatorixQuest[] = [
+  { index: 1, title: 'Východní údolí popela', desc: 'Leť daleko na východ přes údolí popela.', x: 340, z: 120 },
+  { index: 2, title: 'Severní horské štíty', desc: 'Vyleť na sever k vysokým hřebenům.', x: 80, z: -420 },
+  { index: 3, title: 'Západní pláně stínů', desc: 'Přelet až na daleký západ.', x: -490, z: -110 },
+  { index: 4, title: 'Jižní pustiny za táborem', desc: 'Leť daleko na jih za válečný tábor.', x: 190, z: 560 },
+  { index: 5, title: 'Severovýchodní soutěska', desc: 'Dosáhni vzdálené severovýchodní soutěsky.', x: 640, z: -520 },
+  { index: 6, title: 'Jihozápadní skály', desc: 'Objev opuštěné skály na jihozápadě.', x: -680, z: 490 },
+  { index: 7, title: 'Velký východní obzor', desc: 'Vyraz daleko za východní hranici.', x: 920, z: -40 },
+  { index: 8, title: 'Hluboký sever', desc: 'Vystoupej až do dalekých severních hor.', x: -260, z: -880 },
+  { index: 9, title: 'Daleký jih světa', desc: 'Dosáhni opuštěné jižní končiny.', x: -90, z: 960 },
+  { index: 10, title: 'Návrat ke králi', desc: 'Vrať se přes celý svět před Hrad Galbatorixe.', x: -118, z: -128 },
+];
+
 @Injectable({ providedIn: 'root' })
 export class GameState {
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
@@ -129,6 +150,25 @@ export class GameState {
   readonly towerHp = signal(1400);
   readonly towerMaxHp = 1400;
   readonly watchtowersAlive = signal(3);
+  // Galbatorix oath & 10-quest dragon-only campaign
+  readonly galbatorixServing = signal(false);
+  readonly galbatorixDeclined = signal(false);
+  readonly galbatorixQuestIndex = signal(0);
+  readonly galbatorixAllDone = signal(false);
+  readonly dragonNearGalbatorix = signal<Record<'H1' | 'H3', boolean>>({ H1: false, H3: false });
+  readonly galbatorixQuestDist = signal<Record<'H1' | 'H3', number>>({ H1: 0, H3: 0 });
+  readonly galbatorixQuestDir = signal<Record<'H1' | 'H3', string>>({ H1: '', H3: '' });
+  readonly dragonRiderSight = signal<Record<'H1' | 'H3', string>>({ H1: '', H3: '' });
+  // Shruikan — Galbatorix's colossal black dragon guarding the castle
+  readonly shruikanMaxHp = 900;
+  readonly shruikanHp = signal(900);
+  readonly shruikanAlive = signal(true);
+  readonly shruikanNearby = signal(false);
+  readonly shruikanHostile = signal(false);
+  readonly activeGalbatorixQuest = computed<GalbatorixQuest | null>(() => {
+    if (!this.galbatorixServing() || this.galbatorixAllDone()) return null;
+    return GALBATORIX_QUESTS[this.galbatorixQuestIndex()] ?? null;
+  });
   readonly soldierLoyalty = signal(72);
   readonly soldierOrder = signal<'Útok' | 'Obrana' | 'Přeskupit' | 'Tábor'>('Obrana');
   readonly carriedObject = signal<'none' | 'egg' | 'core'>('none');
@@ -292,6 +332,18 @@ export class GameState {
     this.caveEggsCount.set(0);
     this.caveHatchlingsCount.set(0);
     this.dragonsTogetherInCave.set(false);
+    this.galbatorixServing.set(false);
+    this.galbatorixDeclined.set(false);
+    this.galbatorixQuestIndex.set(0);
+    this.galbatorixAllDone.set(false);
+    this.dragonNearGalbatorix.set({ H1: false, H3: false });
+    this.galbatorixQuestDist.set({ H1: 0, H3: 0 });
+    this.galbatorixQuestDir.set({ H1: '', H3: '' });
+    this.dragonRiderSight.set({ H1: '', H3: '' });
+    this.shruikanHp.set(this.shruikanMaxHp);
+    this.shruikanAlive.set(true);
+    this.shruikanNearby.set(false);
+    this.shruikanHostile.set(false);
     this.heatLevel.set(0);
     this.soldierLoyalty.set(72);
     this.soldierOrder.set('Obrana');

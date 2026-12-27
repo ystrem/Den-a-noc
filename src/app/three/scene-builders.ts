@@ -156,8 +156,25 @@ export function groundHeightAt(x: number, z: number): number {
   const castleDist = Math.hypot(x + 135, z + 148);
   const castleFlat = 1 - THREE.MathUtils.smoothstep(castleDist, 32, 62);
   h = THREE.MathUtils.lerp(h, 5.2, castleFlat);
+  // Sheltered flat plateaus under the additional dragon caves scattered across the world
+  for (const c of EXTRA_CAVE_COORDS) {
+    const cd = Math.hypot(x - c.x, z - c.z);
+    if (cd < 46) {
+      const cf = 1 - THREE.MathUtils.smoothstep(cd, 18, 44);
+      h = THREE.MathUtils.lerp(h, 1.4, cf);
+    }
+  }
   return h;
 }
+
+export const EXTRA_CAVE_COORDS: { x: number; z: number; name: string }[] = [
+  { x: 310, z: 145, name: 'Východní dračí hnízdo' },
+  { x: 110, z: -390, name: 'Severní skalní sluj' },
+  { x: -460, z: -85, name: 'Západní horský úkryt' },
+  { x: 170, z: 520, name: 'Jižní dračí hora' },
+  { x: 600, z: -485, name: 'Severovýchodní štít' },
+  { x: -640, z: 455, name: 'Jihozápadní propast' },
+];
 
 export function createSkyDomeTexture(topHex = '#181c26', horizonHex = '#593d30', sunHex = '#ffcb8c'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -946,7 +963,7 @@ export function buildForgeBridge(): THREE.Group {
 
 export const CAVE_ELEVATION = 24;
 
-export function buildGreatCaveMountain(): THREE.Group {
+export function buildGreatCaveMountain(withLights = true): THREE.Group {
   const g = new THREE.Group();
   const darkRock = new THREE.MeshStandardMaterial({ color: '#28272c', roughness: 0.94, metalness: 0.08 });
   const ridgeRock = new THREE.MeshStandardMaterial({ color: '#383439', roughness: 0.88, metalness: 0.12 });
@@ -1115,13 +1132,15 @@ export function buildGreatCaveMountain(): THREE.Group {
   wardLine.position.set(0, 0.46, 16.5);
   cavern.add(wardLine);
 
-  const caveLight = new THREE.PointLight('#ff9242', 26, 56, 1.3);
-  caveLight.position.set(0, 9.5, -4);
-  cavern.add(caveLight);
+  if (withLights) {
+    const caveLight = new THREE.PointLight('#ff9242', 26, 56, 1.3);
+    caveLight.position.set(0, 9.5, -4);
+    cavern.add(caveLight);
 
-  const mouthLight = new THREE.PointLight('#e87a2c', 18, 42, 1.4);
-  mouthLight.position.set(0, 5.5, 22);
-  cavern.add(mouthLight);
+    const mouthLight = new THREE.PointLight('#e87a2c', 18, 42, 1.4);
+    mouthLight.position.set(0, 5.5, 22);
+    cavern.add(mouthLight);
+  }
 
   return g;
 }
@@ -1944,4 +1963,185 @@ export function buildGalbatorixCastle(): { group: THREE.Group; crownRing: THREE.
   return { group: g, crownRing };
 }
 
+export function buildGalbatorixFigure(): { group: THREE.Group; haloRing: THREE.Mesh } {
+  const g = new THREE.Group();
+  const armorMat = new THREE.MeshStandardMaterial({ color: '#14151b', roughness: 0.35, metalness: 0.78 });
+  const cloakMat = new THREE.MeshStandardMaterial({ color: '#6b1318', roughness: 0.82, side: THREE.DoubleSide });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#e5b34f', roughness: 0.28, metalness: 0.88 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#9c9288', roughness: 0.65 });
+  const rubyMat = new THREE.MeshBasicMaterial({ color: '#ff3442' });
+
+  // Towering dark pedestal dais under Galbatorix so dragons spot him immediately in the courtyard
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 0.7, 8), armorMat);
+  dais.position.y = 0.35;
+  g.add(dais);
+
+  // Legs / armored greaves (heroic scale ~6.5 m tall so majestic from dragon-eye view)
+  [-0.55, 0.55].forEach((lx) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.2, 8), armorMat);
+    leg.position.set(lx, 1.8, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  });
+
+  // Broad armored torso + glowing crimson heart sigil
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.35, 1.15), armorMat);
+  torso.position.y = 3.9;
+  torso.castShadow = true;
+  g.add(torso);
+
+  const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), rubyMat);
+  chestGem.position.set(0, 4.15, 0.62);
+  g.add(chestGem);
+
+  // Spiked golden-trimmed pauldrons
+  [-1.22, 1.22].forEach((px) => {
+    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), armorMat);
+    pauldron.scale.set(1.0, 0.72, 0.9);
+    pauldron.position.set(px, 4.82, 0);
+    g.add(pauldron);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.08, 6, 12), goldMat);
+    rim.position.set(px, 4.82, 0);
+    rim.rotation.y = Math.PI / 2;
+    g.add(rim);
+  });
+
+  // Flowing royal crimson cloak
+  const cloak = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.4), cloakMat);
+  cloak.position.set(0, 3.0, -0.78);
+  cloak.rotation.x = 0.14;
+  g.add(cloak);
+
+  // Head + piercing glowing red eyes + jagged golden crown
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), skinMat);
+  head.position.y = 5.65;
+  g.add(head);
+
+  [-0.2, 0.2].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), rubyMat);
+    eye.position.set(ex, 5.72, 0.5);
+    g.add(eye);
+  });
+
+  const crownBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.54, 0.36, 8), goldMat);
+  crownBase.position.y = 6.18;
+  g.add(crownBase);
+
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 4), goldMat);
+    spike.position.set(Math.cos(ang) * 0.52, 6.56, Math.sin(ang) * 0.52);
+    g.add(spike);
+  }
+
+  // Great blackened greatsword glowing with Eldunarí ruby energy
+  const sword = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.2, 0.34), armorMat);
+  sword.position.set(1.65, 3.1, 0.72);
+  sword.rotation.z = -0.14;
+  g.add(sword);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.4, 0.12), rubyMat);
+  edge.position.set(1.72, 3.4, 0.72);
+  edge.rotation.z = -0.14;
+  g.add(edge);
+
+  // Spectral golden-crimson aura ring floating around him (dragon-sight mark)
+  const haloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.9, 0.12, 8, 32),
+    new THREE.MeshBasicMaterial({ color: '#ff3d47', transparent: true, opacity: 0.78 })
+  );
+  haloRing.position.y = 4.2;
+  haloRing.rotation.x = Math.PI * 0.48;
+  g.add(haloRing);
+
+  return { group: g, haloRing };
+}
+
+export function buildShruikanRig(): { rig: DragonRig; flameOuter: THREE.Mesh; flameInner: THREE.Mesh; collarRing: THREE.Mesh } {
+  const rig = buildDragonRig({
+    slot: 'H3',
+    name: 'Shrujkan',
+    gender: 'male',
+    scalePresetId: 'obsidian',
+    scaleColor: '#0c0d12',
+    armorColor: '#1d2028',
+    plasmaColor: '#9ce6ff',
+    hornVariant: 2,
+    wingArmorVariant: 2,
+  });
+
+  // Keep WebGL dynamic light count safe by removing extra per-dragon PointLights
+  rig.reactorLight.removeFromParent();
+  rig.flameLight.removeFromParent();
+
+  // Deep midnight membranes and blazing icy-pale eyes & core
+  rig.membraneMat.color.set('#141721');
+  rig.scaleMat.roughness = 0.36;
+  rig.scaleMat.metalness = 0.48;
+  rig.armorMat.color.set('#232631');
+  rig.eyeMat.color.set('#b8f0ff');
+  rig.eyeMat.emissive.set('#6dd6ff');
+  rig.eyeMat.emissiveIntensity = 3.6;
+  rig.plasmaMat.color.set('#9ce6ff');
+  rig.plasmaMat.emissive.set('#58c6ff');
+  rig.plasmaMat.emissiveIntensity = 2.6;
+
+  // Royal obsidian & crimson-gold dorsal spikes + heavy enslaving neck collar
+  const spikeMat = new THREE.MeshStandardMaterial({ color: '#1b1d26', roughness: 0.3, metalness: 0.85 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#b58438', roughness: 0.32, metalness: 0.86 });
+  for (let i = 0; i < 6; i++) {
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.45 + (i % 2) * 0.35, 4), spikeMat);
+    crest.position.set(0, 1.38, 1.55 - i * 0.62);
+    crest.rotation.x = -0.45;
+    rig.body.add(crest);
+  }
+
+  const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.14, 8, 20), goldMat);
+  collarRing.position.set(0, 0.52, 0.55);
+  collarRing.rotation.x = Math.PI * 0.35;
+  rig.neckPivot.add(collarRing);
+
+  const collarGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28, 0),
+    new THREE.MeshBasicMaterial({ color: '#ff3d47' })
+  );
+  collarGem.position.set(0, -0.42, 0.88);
+  collarRing.add(collarGem);
+
+  // Colossal scale dwarfing player dragons
+  rig.root.scale.setScalar(2.15);
+
+  const coneOuterGeo = new THREE.ConeGeometry(1, 1, 14, 1, true);
+  coneOuterGeo.translate(0, -0.5, 0);
+  coneOuterGeo.rotateX(-Math.PI / 2);
+  const flameOuter = new THREE.Mesh(
+    coneOuterGeo,
+    new THREE.MeshBasicMaterial({
+      color: '#5ecbff',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  rig.muzzleSocket.add(flameOuter);
+
+  const coneInnerGeo = new THREE.ConeGeometry(0.45, 0.92, 12, 1, true);
+  coneInnerGeo.translate(0, -0.46, 0);
+  coneInnerGeo.rotateX(-Math.PI / 2);
+  const flameInner = new THREE.Mesh(
+    coneInnerGeo,
+    new THREE.MeshBasicMaterial({
+      color: '#eefaff',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  rig.muzzleSocket.add(flameInner);
+
+  return { rig, flameOuter, flameInner, collarRing };
+}
 

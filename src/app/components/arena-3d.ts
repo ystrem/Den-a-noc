@@ -14,11 +14,12 @@ import { isPlatformBrowser } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GameState } from '../services/game-state';
+import { GALBATORIX_QUESTS, GameState } from '../services/game-state';
 import { AudioSynth } from '../services/audio-synth';
 import {
   CAVE_ELEVATION,
   DragonRig,
+  EXTRA_CAVE_COORDS,
   RiderRig,
   applyDragonAppearance,
   applyRiderAppearance,
@@ -28,6 +29,7 @@ import {
   buildFallenMech,
   buildForgeBridge,
   buildGalbatorixCastle,
+  buildGalbatorixFigure,
   buildGreatCaveMountain,
   buildMiniDragonMesh,
   buildObeliskPortal,
@@ -35,6 +37,7 @@ import {
   buildRiderShelterRock,
   buildRuinAqueduct,
   buildRuinedKeep,
+  buildShruikanRig,
   buildSoldierMesh,
   buildStoneArch,
   buildStoneCircle,
@@ -51,7 +54,7 @@ import {
 
 type SlotId = 'H1' | 'H2' | 'H3' | 'H4';
 
-type DamageSource = 'H1' | 'H2' | 'H3' | 'H4' | 'tower' | 'watchtower' | 'soldier';
+type DamageSource = 'H1' | 'H2' | 'H3' | 'H4' | 'tower' | 'watchtower' | 'soldier' | 'shruikan';
 
 interface Projectile {
   mesh: THREE.Mesh;
@@ -294,7 +297,72 @@ const _dummy = new THREE.Object3D();
                 <div class="text-[9px] text-[#7c7870] mt-0.5 font-mono-tech whitespace-nowrap">
                   {{ state.playerControls()[pane.slot] }}
                 </div>
+                @if (pane.slot === 'H1' || pane.slot === 'H3') {
+                  @if (state.dragonRiderSight()[pane.slot]) {
+                    <div class="mt-1 pt-1 border-t border-[#e8e5df]/10 flex items-center gap-1 text-[9px] font-mono-tech text-[#8ad1e8] whitespace-nowrap">
+                      <mat-icon class="!text-[11px] !w-[11px] !h-[11px]">visibility</mat-icon>
+                      <span>{{ state.dragonRiderSight()[pane.slot] }}</span>
+                    </div>
+                  }
+                }
               </div>
+
+              <!-- Dragon-ONLY Galbatorix oath & 10-quest tracker (riders never see this!) -->
+              @if (pane.slot === 'H1' || pane.slot === 'H3') {
+                @let q = state.activeGalbatorixQuest();
+                @if (q) {
+                  <div class="mt-1.5 bg-[#160b0e]/92 border border-[#ff3d47]/45 rounded-lg px-2.5 py-1.5 text-[10px] max-w-[230px]">
+                    <div class="flex items-center justify-between gap-2 text-[#ff7076] font-mono-tech font-semibold">
+                      <span class="flex items-center gap-1">
+                        <mat-icon class="!text-[12px] !w-[12px] !h-[12px]">auto_awesome</mat-icon>
+                        Úkol {{ q.index }}/10
+                      </span>
+                      <span class="tabular-nums text-[#f0b65e] whitespace-nowrap">{{ state.galbatorixQuestDir()[pane.slot] }} {{ state.galbatorixQuestDist()[pane.slot] }} m</span>
+                    </div>
+                    <div class="font-display text-[11px] font-semibold text-[#f3eee5] mt-0.5">{{ q.title }}</div>
+                    <div class="text-[9px] text-[#c2b8ae] leading-snug mt-0.5">{{ q.desc }}</div>
+                  </div>
+                } @else if (state.galbatorixAllDone()) {
+                  <div class="mt-1.5 bg-[#1c160b]/92 border border-[#e5b34f]/55 rounded-lg px-2.5 py-1 text-[10px] text-[#f0c766] font-mono-tech flex items-center gap-1">
+                    <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">military_tech</mat-icon>
+                    Galbatorix · 10/10 splněno
+                  </div>
+                } @else if (state.dragonNearGalbatorix()[pane.slot] && !state.galbatorixServing()) {
+                  <div class="pointer-events-auto mt-1.5 bg-[#140a0d]/95 border border-[#ff3d47]/65 rounded-xl px-3 py-2 text-[11px] max-w-[250px] shadow-xl">
+                    <div class="flex items-center gap-1.5 text-[#ff7076] font-display font-semibold">
+                      <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">fort</mat-icon>
+                      Král Galbatorix
+                    </div>
+                    <p class="text-[10px] text-[#e0d8cf] mt-1 leading-snug">
+                      @if (state.galbatorixDeclined()) {
+                        Odmítl jsi přísahu. Chceš mu přece jen sloužit a přijmout 10 úkolů?
+                      } @else {
+                        Vidíš mě jen ty, draku. Přijmeš mou službu a splníš 10 úkolů po celém světě?
+                      }
+                    </p>
+                    <div class="flex items-center gap-1.5 mt-2">
+                      <button
+                        type="button"
+                        class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#b3262e] hover:bg-[#cf2f38] text-[#fff6f2] text-[10px] font-semibold cursor-pointer"
+                        (click)="acceptGalbatorixService()"
+                      >
+                        <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">check</mat-icon>
+                        Přijmout
+                      </button>
+                      @if (!state.galbatorixDeclined()) {
+                        <button
+                          type="button"
+                          class="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#e8e5df]/20 bg-[#1b1f27] hover:bg-[#252a34] text-[#cfc9be] text-[10px] cursor-pointer"
+                          (click)="declineGalbatorixService()"
+                        >
+                          <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">close</mat-icon>
+                          Odmítnout
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              }
             </div>
 
             <!-- Per-player bottom action bar strictly inside this player's split-screen pane -->
@@ -579,6 +647,9 @@ const _dummy = new THREE.Object3D();
 
           <span class="text-[10px] font-mono-tech text-[#a8a49c] px-1.5 whitespace-nowrap shrink-0 tabular-nums">
             Věž {{ MathRound(state.towerHp()) }} · Strážnice {{ state.watchtowersAlive() }} · Zabití {{ state.killCount() }}
+            @if (state.shruikanAlive()) {
+              · Shrujkan {{ MathRound(state.shruikanHp()) }}
+            }
             @if (state.caveEggsCount() > 0 || state.caveHatchlingsCount() > 0) {
               · Vejce {{ state.caveEggsCount() }}/{{ state.caveHatchlingsCount() }}
             }
@@ -593,6 +664,26 @@ const _dummy = new THREE.Object3D();
             <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">{{ state.soundMuted() ? 'volume_off' : 'volume_up' }}</mat-icon>
           </button>
         </div>
+
+        @if (state.shruikanAlive() && state.shruikanNearby()) {
+          <div class="absolute top-[52px] left-1/2 -translate-x-1/2 z-20 w-[260px] bg-[#0d0f16]/90 border border-[#6dd6ff]/45 rounded-xl px-3 py-1.5 pointer-events-none">
+            <div class="flex items-center justify-between gap-2 text-[10px] font-mono-tech">
+              <span class="flex items-center gap-1 text-[#b8f0ff] font-semibold tracking-wider uppercase">
+                <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">whatshot</mat-icon>
+                Shrujkan
+              </span>
+              <span class="text-[#94b6c7]">{{ state.shruikanHostile() ? 'Útočí' : (state.galbatorixServing() ? 'Strážce · Spojenec' : 'Strážce hradu') }}</span>
+              <span class="text-[#d9eef7] tabular-nums">{{ MathRound(state.shruikanHp()) }}/{{ state.shruikanMaxHp }}</span>
+            </div>
+            <div class="h-1.5 bg-[#1b2230] rounded-full overflow-hidden mt-1">
+              <div
+                class="h-full transition-all duration-150"
+                [style.width.%]="(state.shruikanHp() / state.shruikanMaxHp) * 100"
+                [style.background]="state.shruikanHostile() ? 'linear-gradient(90deg, #5ecbff, #ff3d47)' : 'linear-gradient(90deg, #3c8dad, #9ce6ff)'"
+              ></div>
+            </div>
+          </div>
+        }
       }
     </div>
   `,
@@ -643,6 +734,26 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private soldiers: SoldierActor[] = [];
   private watchtowers: WatchtowerActor[] = [];
   private obeliskRings: THREE.Mesh[] = [];
+  private galbatorixGroup!: THREE.Group;
+  private galbatorixPos = new THREE.Vector3();
+  private shruikan!: {
+    rig: DragonRig;
+    flameOuter: THREE.Mesh;
+    flameInner: THREE.Mesh;
+    pos: THREE.Vector3;
+    yaw: number;
+    orbitAngle: number;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    provoked: boolean;
+    hitFlash: number;
+    fireCooldown: number;
+    breathTimer: number;
+  };
+  private questBeaconGroup!: THREE.Group;
+  private questBeaconRing!: THREE.Mesh;
+  private riderBondMarkers!: Record<'H1' | 'H3', { group: THREE.Group; diamond: THREE.Mesh; ring: THREE.Mesh }>;
   private caveEggs: CaveEggActor[] = [];
   private hatchlings: HatchlingActor[] = [];
   private projectiles: Projectile[] = [];
@@ -675,6 +786,10 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private readonly lavaCenter = new THREE.Vector3(42, 0, 44);
   private readonly cavePos = new THREE.Vector3(-86, 0, 48);
   private readonly caveRotY = Math.atan2(86, -48);
+  private readonly dragonCaves: { x: number; z: number; rotY: number; isPrimary: boolean }[] = [
+    { x: -86, z: 48, rotY: Math.atan2(86, -48), isPrimary: true },
+    ...EXTRA_CAVE_COORDS.map((c) => ({ x: c.x, z: c.z, rotY: Math.atan2(-c.x, -c.z), isPrimary: false })),
+  ];
   private readonly campPos = new THREE.Vector3(-14, 0, 114);
   private readonly campRadius = 24;
   private readonly shelterPos = new THREE.Vector3(-46, 0, 126);
@@ -704,7 +819,6 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private readonly coreHomePos = new THREE.Vector3(-56, 0, -54);
   private readonly mountMaxDist = 9;
   private readonly mountMaxAlt = 4;
-  private caveWarningCooldown = 0;
   private breedCooldown = 0;
   private soloCaveWaitTimer = 0;
   private gpArenaLockTimer = 0;
@@ -820,83 +934,75 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     return count >= 4;
   }
 
-  private toCaveLocal(x: number, z: number): { lx: number; lz: number } {
-    const dx = x - this.cavePos.x;
-    const dz = z - this.cavePos.z;
-    const c = Math.cos(this.caveRotY);
-    const s = Math.sin(this.caveRotY);
+  private toSpecificCaveLocal(cave: { x: number; z: number; rotY: number }, x: number, z: number): { lx: number; lz: number } {
+    const dx = x - cave.x;
+    const dz = z - cave.z;
+    const c = Math.cos(cave.rotY);
+    const s = Math.sin(cave.rotY);
     return {
       lx: dx * c - dz * s,
       lz: dx * s + dz * c,
     };
   }
 
-  private caveLocalToWorld(lx: number, lz: number): { x: number; z: number } {
-    const c = Math.cos(this.caveRotY);
-    const s = Math.sin(this.caveRotY);
+  private specificCaveLocalToWorld(cave: { x: number; z: number; rotY: number }, lx: number, lz: number): { x: number; z: number } {
+    const c = Math.cos(cave.rotY);
+    const s = Math.sin(cave.rotY);
     return {
-      x: this.cavePos.x + lx * c + lz * s,
-      z: this.cavePos.z - lx * s + lz * c,
+      x: cave.x + lx * c + lz * s,
+      z: cave.z - lx * s + lz * c,
     };
   }
 
+  private caveLocalToWorld(lx: number, lz: number): { x: number; z: number } {
+    return this.specificCaveLocalToWorld(this.dragonCaves[0], lx, lz);
+  }
+
   private isInsideCaveZone(x: number, z: number): boolean {
-    const { lx, lz } = this.toCaveLocal(x, z);
-    return Math.abs(lx) < 17.5 && lz > -25 && lz < 18.0;
+    for (const cave of this.dragonCaves) {
+      if (Math.abs(x - cave.x) > 34 || Math.abs(z - cave.z) > 34) continue;
+      const { lx, lz } = this.toSpecificCaveLocal(cave, x, z);
+      if (Math.abs(lx) < 17.5 && lz > -25 && lz < 18.0) return true;
+    }
+    return false;
   }
 
   private isOverCaveLedge(x: number, z: number): boolean {
-    const { lx, lz } = this.toCaveLocal(x, z);
-    return Math.abs(lx) < 16.5 && lz > -24 && lz < 29.0;
+    for (const cave of this.dragonCaves) {
+      if (Math.abs(x - cave.x) > 38 || Math.abs(z - cave.z) > 38) continue;
+      const { lx, lz } = this.toSpecificCaveLocal(cave, x, z);
+      if (Math.abs(lx) < 16.5 && lz > -24 && lz < 29.0) return true;
+    }
+    return false;
   }
 
   private dragonFloorAt(x: number, z: number): number {
-    if (this.isOverCaveLedge(x, z)) {
-      return groundHeightAt(this.cavePos.x, this.cavePos.z) + CAVE_ELEVATION + 0.4;
+    for (const cave of this.dragonCaves) {
+      if (Math.abs(x - cave.x) > 38 || Math.abs(z - cave.z) > 38) continue;
+      const { lx, lz } = this.toSpecificCaveLocal(cave, x, z);
+      if (Math.abs(lx) < 16.5 && lz > -24 && lz < 29.0) {
+        return groundHeightAt(cave.x, cave.z) + CAVE_ELEVATION + 0.4;
+      }
     }
     return groundHeightAt(x, z);
   }
 
-  private pushOutOfCave(x: number, z: number): { x: number; z: number; blocked: boolean } {
-    const { lx, lz } = this.toCaveLocal(x, z);
-    if (!(Math.abs(lx) < 17.5 && lz > -25 && lz < 18.0)) {
-      return { x, z, blocked: false };
+  private riderFloorAt(x: number, z: number, currentY: number): number {
+    const baseY = groundHeightAt(x, z);
+    if (this.isInsideCaveZone(x, z) || (this.isOverCaveLedge(x, z) && currentY > baseY + 6)) {
+      return this.dragonFloorAt(x, z);
     }
-    if (lz >= 4) {
-      const clampedLx = THREE.MathUtils.clamp(lx, -10.5, 10.5);
-      const out = this.caveLocalToWorld(clampedLx, 19.0);
-      return { x: out.x, z: out.z, blocked: true };
-    }
-    if (lz <= -19) {
-      const out = this.caveLocalToWorld(lx, -26.0);
-      return { x: out.x, z: out.z, blocked: true };
-    }
-    const sideLx = lx >= 0 ? 18.5 : -18.5;
-    const out = this.caveLocalToWorld(sideLx, lz);
-    return { x: out.x, z: out.z, blocked: true };
-  }
-
-  private warnCaveDragonOnly(msg = 'Do jeskyně může jen drak'): void {
-    if (this.caveWarningCooldown <= 0) {
-      this.caveWarningCooldown = 2.2;
-      this.showDamage(msg);
-    }
+    return baseY;
   }
 
   canMount(slot: 'H2' | 'H4'): boolean {
     const mountSlot = slot === 'H2' ? 'H1' : 'H3';
-    if (this.dragons && this.isInsideCaveZone(this.dragons[mountSlot].pos.x, this.dragons[mountSlot].pos.z)) {
-      return false;
-    }
     return this.state.riderDistToDragon()[slot] <= this.mountMaxDist && this.state.dragonGrounded()[mountSlot];
   }
 
   getRiderDistText(slot: 'H2' | 'H4'): string {
     if (this.state.playerMounted()[slot]) return 'V sedle';
     const mountSlot = slot === 'H2' ? 'H1' : 'H3';
-    if (this.dragons && this.isInsideCaveZone(this.dragons[mountSlot].pos.x, this.dragons[mountSlot].pos.z)) {
-      return 'Drak je v jeskyni';
-    }
     if (!this.state.dragonGrounded()[mountSlot]) {
       return `Drak letí · ${this.state.riderDistToDragon()[slot]} m`;
     }
@@ -906,9 +1012,6 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   getMountButtonLabel(slot: 'H2' | 'H4'): string {
     if (this.state.playerMounted()[slot]) return 'Sesednout';
     const mountSlot = slot === 'H2' ? 'H1' : 'H3';
-    if (this.dragons && this.isInsideCaveZone(this.dragons[mountSlot].pos.x, this.dragons[mountSlot].pos.z)) {
-      return 'Drak v jeskyni';
-    }
     const dist = this.state.riderDistToDragon()[slot];
     if (dist > this.mountMaxDist) return `Nasednout (${dist} m)`;
     if (!this.state.dragonGrounded()[mountSlot]) return 'Drak letí';
@@ -1007,7 +1110,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     this.scene.background = new THREE.Color(biome.skyHex);
     this.scene.fog = new THREE.FogExp2(biome.fogHex, 0.0029);
 
-    this.sharedCam = new THREE.PerspectiveCamera(58, w / h, 0.5, 880);
+    this.sharedCam = new THREE.PerspectiveCamera(58, w / h, 0.5, 1200);
 
     // PBR Environment Reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -1141,11 +1244,13 @@ export class Arena3D implements AfterViewInit, OnDestroy {
 
     // Infinite outer forest, boulders, and wild shrines are generated per chunk in updateInfiniteChunks()
 
-    // Great Cave Mountain with hollow arched dragon sanctuary facing the center clearing
-    const caveMountain = buildGreatCaveMountain();
-    caveMountain.position.set(this.cavePos.x, groundHeightAt(this.cavePos.x, this.cavePos.z), this.cavePos.z);
-    caveMountain.rotation.y = this.caveRotY;
-    this.scene.add(caveMountain);
+    // Great Cave Mountain + 6 additional elevated Dragon Caves scattered across the entire world
+    for (const cave of this.dragonCaves) {
+      const caveMountain = buildGreatCaveMountain(cave.isPrimary);
+      caveMountain.position.set(cave.x, groundHeightAt(cave.x, cave.z), cave.z);
+      caveMountain.rotation.y = cave.rotY;
+      this.scene.add(caveMountain);
+    }
 
     // Fortified War Camp on the flat south meadow clearing
     const warCamp = buildWarCamp();
@@ -1280,10 +1385,134 @@ export class Arena3D implements AfterViewInit, OnDestroy {
 
     // Galbatorix's Castle — towering gothic obsidian fortress on the north-west basalt plateau
     const castle = buildGalbatorixCastle();
-    castle.group.position.set(this.castlePos.x, groundHeightAt(this.castlePos.x, this.castlePos.z), this.castlePos.z);
+    const castleBaseY = groundHeightAt(this.castlePos.x, this.castlePos.z);
+    castle.group.position.set(this.castlePos.x, castleBaseY, this.castlePos.z);
     castle.group.rotation.y = this.castleRotY;
     this.scene.add(castle.group);
     this.obeliskRings.push(castle.crownRing);
+
+    // Galbatorix himself standing in the castle courtyard (ONLY visible to dragons!)
+    const galb = buildGalbatorixFigure();
+    const forwardX = Math.sin(this.castleRotY);
+    const forwardZ = Math.cos(this.castleRotY);
+    this.galbatorixPos.set(this.castlePos.x + forwardX * 10.5, castleBaseY + 2.1, this.castlePos.z + forwardZ * 10.5);
+    galb.group.position.copy(this.galbatorixPos);
+    galb.group.rotation.y = this.castleRotY;
+    galb.group.visible = false;
+    this.scene.add(galb.group);
+    this.galbatorixGroup = galb.group;
+    this.obeliskRings.push(galb.haloRing);
+
+    // Shruikan — Galbatorix's colossal black dragon circling above the castle (visible to everyone!)
+    const shr = buildShruikanRig();
+    const shrPos = new THREE.Vector3(this.castlePos.x + 42, castleBaseY + 34, this.castlePos.z);
+    shr.rig.root.position.copy(shrPos);
+    this.scene.add(shr.rig.root);
+    this.shruikan = {
+      rig: shr.rig,
+      flameOuter: shr.flameOuter,
+      flameInner: shr.flameInner,
+      pos: shrPos,
+      yaw: 0,
+      orbitAngle: 0,
+      hp: this.state.shruikanMaxHp,
+      maxHp: this.state.shruikanMaxHp,
+      alive: true,
+      provoked: false,
+      hitFlash: 0,
+      fireCooldown: 3.0,
+      breathTimer: 0,
+    };
+
+    // Glowing objective pillar for Galbatorix's active quest (ONLY visible to dragons!)
+    this.questBeaconGroup = new THREE.Group();
+    const qPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.05, 1.65, 95, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: '#ff3d47',
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    qPillar.position.y = 47.5;
+    this.questBeaconGroup.add(qPillar);
+
+    const qDiamond = new THREE.Mesh(
+      new THREE.OctahedronGeometry(2.4, 0),
+      new THREE.MeshBasicMaterial({ color: '#f0b65e' })
+    );
+    qDiamond.position.y = 14;
+    this.questBeaconGroup.add(qDiamond);
+
+    this.questBeaconRing = new THREE.Mesh(
+      new THREE.TorusGeometry(6.5, 0.35, 8, 32),
+      new THREE.MeshBasicMaterial({ color: '#ff3d47', transparent: true, opacity: 0.85 })
+    );
+    this.questBeaconRing.rotation.x = Math.PI / 2;
+    this.questBeaconRing.position.y = 2.6;
+    this.questBeaconGroup.add(this.questBeaconRing);
+    this.questBeaconGroup.visible = false;
+    this.scene.add(this.questBeaconGroup);
+
+    // Private dragon-sight bond beacons so each dragon ALWAYS sees their bonded rider through terrain & rocks
+    const makeBondMarker = (color: string) => {
+      const group = new THREE.Group();
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.55, 78, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.34,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          depthTest: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      pillar.position.y = 39;
+      pillar.renderOrder = 998;
+      group.add(pillar);
+
+      const diamond = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.1, 0),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+          depthTest: false,
+        })
+      );
+      diamond.position.y = 5.2;
+      diamond.renderOrder = 999;
+      group.add(diamond);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(2.6, 0.14, 6, 24),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          depthTest: false,
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 1.4;
+      ring.renderOrder = 998;
+      group.add(ring);
+
+      group.visible = false;
+      this.scene.add(group);
+      return { group, diamond, ring };
+    };
+    this.riderBondMarkers = {
+      H1: makeBondMarker('#5ca4be'),
+      H3: makeBondMarker('#f0a855'),
+    };
 
     // Lost Dragon Egg & Eldunarí Core
     const nest = new THREE.Mesh(
@@ -1839,7 +2068,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
   private moveDragon(d: DragonActor, lx: number, ly: number, dt: number): void {
     if (!d.alive || (lx === 0 && ly === 0)) return;
     if (this.resting[d.slot]) this.resting[d.slot] = false;
-    const speed = d.isFlying ? 24 : 13;
+    const speed = d.isFlying ? 32 : 14;
     const fx = -Math.sin(d.camYaw);
     const fz = -Math.cos(d.camYaw);
     const rx = Math.cos(d.camYaw);
@@ -1876,17 +2105,12 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     const nz = mz / len;
     const nextX = r.pos.x + nx * speed * dt;
     const nextZ = r.pos.z + nz * speed * dt;
-    const safe = this.pushOutOfCave(nextX, nextZ);
-    r.pos.x = safe.x;
-    r.pos.z = safe.z;
-    if (safe.blocked) {
-      this.warnCaveDragonOnly();
-    }
+    r.pos.x = nextX;
+    r.pos.z = nextZ;
     r.yaw = this.dampAngle(r.yaw, Math.atan2(nx, nz), 10, dt);
   }
 
   private updateInputsAndMovement(dt: number): void {
-    if (this.caveWarningCooldown > 0) this.caveWarningCooldown = Math.max(0, this.caveWarningCooldown - dt);
     const inMenu = this.state.inMainMenu();
 
     if (!inMenu) {
@@ -2038,6 +2262,10 @@ export class Arena3D implements AfterViewInit, OnDestroy {
             this.damageSoldier(s, this.state.flameDps() * dt, slot, true);
           }
         }
+        // Flame burns colossal Shruikan
+        if (this.shruikan?.alive && _vec3A.distanceTo(this.shruikan.pos) < range + 12) {
+          this.damageShruikan(this.state.flameDps() * dt, slot, true);
+        }
       } else {
         d.heat = Math.max(0, d.heat - 24 * dt);
         (d.flameOuter.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.damp(
@@ -2067,33 +2295,13 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       r.rig.root.visible = true;
       if (r.isMounted) {
         const d = this.dragons[r.mountSlot];
-        // Automatically leave rider right outside the cave mouth if dragon enters the sanctuary
-        if (this.isInsideCaveZone(d.pos.x, d.pos.z)) {
-          r.isMounted = false;
-          const out = this.caveLocalToWorld(slot === 'H2' ? -3.2 : 3.2, 19.2);
-          r.pos.set(out.x, groundHeightAt(out.x, out.z), out.z);
-          this.riderAi[slot].mountCooldown = 8;
-          this.state.playerMounted.update((m) => ({ ...m, [slot]: false }));
-          this.state.isMounted.set(this.riders.H2.isMounted);
-          if (!this.state.inMainMenu()) {
-            this.warnCaveDragonOnly('Jezdec zůstal před jeskyní — do jeskyně může jen drak');
-          }
-          r.rig.root.position.copy(r.pos);
-          r.rig.root.rotation.y = r.yaw;
-          r.rig.leftLeg.rotation.x = 0;
-          r.rig.rightLeg.rotation.x = 0;
-        } else {
-          d.rig.saddleSocket.getWorldPosition(_vec3A);
-          r.rig.root.position.copy(_vec3A);
-          r.rig.root.rotation.y = d.yaw;
-          r.rig.leftLeg.rotation.x = -0.65;
-          r.rig.rightLeg.rotation.x = -0.65;
-        }
+        d.rig.saddleSocket.getWorldPosition(_vec3A);
+        r.rig.root.position.copy(_vec3A);
+        r.rig.root.rotation.y = d.yaw;
+        r.rig.leftLeg.rotation.x = -0.65;
+        r.rig.rightLeg.rotation.x = -0.65;
       } else {
-        const safe = this.pushOutOfCave(r.pos.x, r.pos.z);
-        r.pos.x = safe.x;
-        r.pos.z = safe.z;
-        r.pos.y = groundHeightAt(r.pos.x, r.pos.z);
+        r.pos.y = this.riderFloorAt(r.pos.x, r.pos.z, r.pos.y);
         r.rig.root.position.copy(r.pos);
         r.rig.root.rotation.y = r.yaw;
         r.rig.leftLeg.rotation.x = Math.sin(this.elapsed * 2) * 0.08;
@@ -2191,6 +2399,15 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     for (const ring of this.obeliskRings) {
       ring.rotation.z += dt * 0.9;
     }
+
+    // Dragon-only Galbatorix oath proximity & 10-quest tracker
+    this.updateGalbatorixQuests(dt);
+
+    // Shruikan — colossal black dragon soaring over Galbatorix's Castle
+    this.updateShruikan(dt);
+
+    // Bond sight: each dragon always sees their bonded rider anywhere in the world
+    this.updateRiderBondSight(dt);
 
     // Soldiers patrol around citadel, watchtowers, or war camp & fire retaliation bolts
     for (const s of this.soldiers) {
@@ -2300,7 +2517,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
 
       const isAllyOwner = p.owner === 'H1' || p.owner === 'H2';
       const isEnemyOwner = p.owner === 'H3' || p.owner === 'H4';
-      const isStructureOwner = p.owner === 'tower' || p.owner === 'watchtower' || p.owner === 'soldier';
+      const isStructureOwner = p.owner === 'tower' || p.owner === 'watchtower' || p.owner === 'soldier' || p.owner === 'shruikan';
 
       // Hit Citadel Tower
       if (!isStructureOwner && this.state.towerHp() > 0 && Math.hypot(p.mesh.position.x - this.towerPos.x, p.mesh.position.z - this.towerPos.z) < 8.5) {
@@ -2323,10 +2540,20 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         }
       }
 
+      // Hit Shruikan
+      if (!hit && !isStructureOwner && this.shruikan?.alive) {
+        const sd = Math.hypot(p.mesh.position.x - this.shruikan.pos.x, p.mesh.position.z - this.shruikan.pos.z);
+        const sdy = Math.abs(p.mesh.position.y - (this.shruikan.pos.y + 5.5));
+        if (sd < 9.5 && sdy < 9.5) {
+          this.damageShruikan(p.damage, p.owner, false);
+          hit = true;
+        }
+      }
+
       // Hit opposing Riders
       if (!hit) {
         const targetRiderSlots: ('H2' | 'H4')[] =
-          isAllyOwner ? ['H4'] : isEnemyOwner ? ['H2'] : isStructureOwner ? ['H2'] : ['H2', 'H4'];
+          p.owner === 'shruikan' ? ['H2', 'H4'] : isAllyOwner ? ['H4'] : isEnemyOwner ? ['H2'] : isStructureOwner ? ['H2'] : ['H2', 'H4'];
         for (const rSlot of targetRiderSlots) {
           const target = this.riders[rSlot];
           if (!target.alive || target.isMounted) continue;
@@ -2343,7 +2570,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       // Hit opposing Dragons
       if (!hit) {
         const targetDragonSlots: ('H1' | 'H3')[] =
-          isAllyOwner ? ['H3'] : isEnemyOwner ? ['H1'] : isStructureOwner ? ['H1'] : ['H1', 'H3'];
+          p.owner === 'shruikan' ? ['H1', 'H3'] : isAllyOwner ? ['H3'] : isEnemyOwner ? ['H1'] : isStructureOwner ? ['H1'] : ['H1', 'H3'];
         for (const dSlot of targetDragonSlots) {
           const target = this.dragons[dSlot];
           if (!target.alive) continue;
@@ -2408,6 +2635,12 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     const h = size.y;
 
     if (this.state.inMainMenu()) {
+      if (this.galbatorixGroup) this.galbatorixGroup.visible = false;
+      if (this.questBeaconGroup) this.questBeaconGroup.visible = false;
+      if (this.riderBondMarkers) {
+        this.riderBondMarkers.H1.group.visible = false;
+        this.riderBondMarkers.H3.group.visible = false;
+      }
       // Sweeping cinematic backdrop camera over the living 3D world
       this.renderer.setViewport(0, 0, w, h);
       this.renderer.setScissor(0, 0, w, h);
@@ -2420,8 +2653,16 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       return;
     }
 
+    const hasActiveQuest = this.state.activeGalbatorixQuest() !== null;
     const panes = this.computePaneRects(this.state.playerCount(), w, h);
     for (const pane of panes) {
+      const isDragonPane = pane.slot === 'H1' || pane.slot === 'H3';
+      if (this.galbatorixGroup) this.galbatorixGroup.visible = isDragonPane;
+      if (this.questBeaconGroup) this.questBeaconGroup.visible = isDragonPane && hasActiveQuest;
+      if (this.riderBondMarkers) {
+        this.riderBondMarkers.H1.group.visible = pane.slot === 'H1' && this.riders.H2.alive && !this.riders.H2.isMounted;
+        this.riderBondMarkers.H3.group.visible = pane.slot === 'H3' && this.riders.H4.alive && !this.riders.H4.isMounted;
+      }
       this.renderer.setViewport(pane.x, pane.y, pane.w, pane.h);
       this.renderer.setScissor(pane.x, pane.y, pane.w, pane.h);
       this.sharedCam.aspect = Math.max(0.2, pane.w / Math.max(1, pane.h));
@@ -2429,6 +2670,49 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       this.aimCameraForSlot(pane.slot);
       this.renderer.render(this.scene, this.sharedCam);
     }
+  }
+
+  private updateRiderBondSight(dt: number): void {
+    if (!this.dragons || !this.riders || !this.riderBondMarkers) return;
+    const pairs: { dSlot: 'H1' | 'H3'; rSlot: 'H2' | 'H4' }[] = [
+      { dSlot: 'H1', rSlot: 'H2' },
+      { dSlot: 'H3', rSlot: 'H4' },
+    ];
+    const sightText: Record<'H1' | 'H3', string> = { H1: '', H3: '' };
+    const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+
+    for (const { dSlot, rSlot } of pairs) {
+      const d = this.dragons[dSlot];
+      const r = this.riders[rSlot];
+      const marker = this.riderBondMarkers[dSlot];
+      const rName = this.state.riders()[rSlot].name;
+
+      marker.group.position.set(r.pos.x, r.pos.y, r.pos.z);
+      marker.diamond.rotation.y += dt * 2.2;
+      marker.diamond.position.y = 5.2 + Math.sin(this.elapsed * 3.0) * 0.55;
+      marker.ring.rotation.z -= dt * 1.1;
+
+      if (!r.alive) {
+        sightText[dSlot] = `${rName} · PADL`;
+        continue;
+      }
+      if (r.isMounted) {
+        sightText[dSlot] = `${rName} · na hřbetě`;
+        continue;
+      }
+      const dx = r.pos.x - d.pos.x;
+      const dz = r.pos.z - d.pos.z;
+      const dist = Math.round(Math.hypot(dx, dz));
+      const worldAngle = Math.atan2(dx, -dz);
+      const lookAngle = Math.atan2(-Math.sin(d.camYaw), Math.cos(d.camYaw));
+      const rel = worldAngle - lookAngle;
+      const norm = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
+      const hidden = this.isRiderHiddenInShelter(rSlot);
+      sightText[dSlot] = hidden
+        ? `${rName} · skála ${arrows[norm]} ${dist} m`
+        : `${rName} ${arrows[norm]} ${dist} m`;
+    }
+    this.state.dragonRiderSight.set(sightText);
   }
 
   private aimCameraForSlot(slot: SlotId): void {
@@ -2660,8 +2944,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         ai.mountCooldown = 10 + Math.random() * 6;
         const sx = d.pos.x + Math.cos(d.yaw) * 3.4;
         const sz = d.pos.z - Math.sin(d.yaw) * 3.4;
-        const safe = this.pushOutOfCave(sx, sz);
-        r.pos.set(safe.x, groundHeightAt(safe.x, safe.z), safe.z);
+        r.pos.set(sx, this.riderFloorAt(sx, sz, d.pos.y), sz);
       }
       return;
     }
@@ -2670,10 +2953,9 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     const enemySlot: 'H2' | 'H4' = slot === 'H2' ? 'H4' : 'H2';
     const enemyRider = this.riders[enemySlot];
     const enemyDragon = this.dragons[slot === 'H2' ? 'H3' : 'H1'];
-    const enemyRiderInCave = this.isInsideCaveZone(enemyRider.pos.x, enemyRider.pos.z) || this.isRiderHiddenInShelter(enemySlot);
+    const enemyRiderHidden = this.isRiderHiddenInShelter(enemySlot);
     const distToEnemyRider = Math.hypot(enemyRider.pos.x - r.pos.x, enemyRider.pos.z - r.pos.z);
     const distToEnemyDragon = Math.hypot(enemyDragon.pos.x - r.pos.x, enemyDragon.pos.z - r.pos.z);
-    const dragonInCave = this.isInsideCaveZone(d.pos.x, d.pos.z);
     const distToDragon = Math.hypot(d.pos.x - r.pos.x, d.pos.z - r.pos.z);
 
     let tx = r.pos.x;
@@ -2681,27 +2963,21 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     let desiredStop = 5.2;
     let fightingEnemy = false;
 
-    if (!this.state.inMainMenu() && enemyRider.alive && !enemyRider.isMounted && !enemyRiderInCave && distToEnemyRider <= 58) {
+    if (!this.state.inMainMenu() && enemyRider.alive && !enemyRider.isMounted && !enemyRiderHidden && distToEnemyRider <= 58) {
       // Active Rider vs Rider duel!
       tx = enemyRider.pos.x;
       tz = enemyRider.pos.z;
       desiredStop = 5.5;
       fightingEnemy = true;
-    } else if (!this.state.inMainMenu() && enemyDragon.alive && enemyDragon.alt <= 8 && !this.isInsideCaveZone(enemyDragon.pos.x, enemyDragon.pos.z) && distToEnemyDragon <= 40) {
+    } else if (!this.state.inMainMenu() && enemyDragon.alive && enemyDragon.alt <= 8 && distToEnemyDragon <= 40) {
       tx = enemyDragon.pos.x;
       tz = enemyDragon.pos.z;
       desiredStop = 10.5;
       fightingEnemy = true;
-    } else if (d.alive && dragonInCave) {
-      const waitSpot = this.caveLocalToWorld(slot === 'H2' ? -3.5 : 3.5, 22.0);
-      tx = waitSpot.x;
-      tz = waitSpot.z;
-      desiredStop = 2.0;
     } else if (d.alive && d.alt <= this.mountMaxAlt && distToDragon <= 42) {
       tx = d.pos.x;
       tz = d.pos.z;
       desiredStop = ai.mountCooldown <= 0 ? 4.2 : 7.5;
-      // Strictly obey proximity rule & cave dragon-only rule when AI mounts its dragon
       if (ai.mountCooldown <= 0 && distToDragon <= this.mountMaxDist - 0.5 && d.alt <= this.mountMaxAlt) {
         r.isMounted = true;
         ai.rideTimer = 0;
@@ -2734,12 +3010,8 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       nx /= norm;
       nz /= norm;
       const speed = fightingEnemy ? 7.4 : dist > 14 ? 8.2 : 5.8;
-      const safe = this.pushOutOfCave(
-        r.pos.x + nx * speed * dt,
-        r.pos.z + nz * speed * dt
-      );
-      r.pos.x = safe.x;
-      r.pos.z = safe.z;
+      r.pos.x += nx * speed * dt;
+      r.pos.z += nz * speed * dt;
       r.yaw = this.dampAngle(r.yaw, Math.atan2(nx, nz), 7.5, dt);
     } else if (fightingEnemy && dist > 0.2) {
       r.yaw = this.dampAngle(r.yaw, Math.atan2(dx, dz), 9.0, dt);
@@ -2900,8 +3172,9 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       const riderSlot: 'H2' | 'H4' = slot === 'H1' ? 'H2' : 'H4';
       if (this.riders[riderSlot].isMounted) {
         this.riders[riderSlot].isMounted = false;
-        const safe = this.pushOutOfCave(d.pos.x + 2, d.pos.z + 2);
-        this.riders[riderSlot].pos.set(safe.x, groundHeightAt(safe.x, safe.z), safe.z);
+        const dx = d.pos.x + 2;
+        const dz = d.pos.z + 2;
+        this.riders[riderSlot].pos.set(dx, this.riderFloorAt(dx, dz, d.pos.y), dz);
         this.state.playerMounted.update((m) => ({ ...m, [riderSlot]: false }));
         this.state.isMounted.set(this.riders.H2.isMounted);
       }
@@ -2974,6 +3247,10 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         this.damageSoldier(s, 55, slot, false);
         hitSomething = true;
       }
+    }
+    if (this.shruikan?.alive && d.pos.distanceTo(this.shruikan.pos) < 18) {
+      this.damageShruikan(40, slot, false);
+      hitSomething = true;
     }
     if (!hitSomething) this.showDamage(`${slot}: útok drápy`);
   }
@@ -3149,8 +3426,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       r.isMounted = false;
       const sx = d.pos.x + Math.cos(d.yaw) * 3.4;
       const sz = d.pos.z - Math.sin(d.yaw) * 3.4;
-      const safe = this.pushOutOfCave(sx, sz);
-      r.pos.set(safe.x, groundHeightAt(safe.x, safe.z), safe.z);
+      r.pos.set(sx, this.riderFloorAt(sx, sz, d.pos.y), sz);
       this.state.playerMounted.update((m) => ({ ...m, [slot]: false }));
       this.state.isMounted.set(this.riders.H2.isMounted);
       this.showDamage(`${slot}: sesedl z draka`);
@@ -3158,10 +3434,6 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     }
     if (!d.alive) {
       this.showDamage('Drak je mrtvý — použij Restart');
-      return;
-    }
-    if (this.isInsideCaveZone(d.pos.x, d.pos.z)) {
-      this.showDamage('Drak je v jeskyni — do jeskyně může jen drak');
       return;
     }
     const dist = Math.hypot(r.pos.x - d.pos.x, r.pos.z - d.pos.z);
@@ -3222,9 +3494,8 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       const kx = er.pos.x - origin.x;
       const kz = er.pos.z - origin.z;
       const kLen = Math.hypot(kx, kz) || 1;
-      const pushed = this.pushOutOfCave(er.pos.x + (kx / kLen) * 2.2, er.pos.z + (kz / kLen) * 2.2);
-      er.pos.x = pushed.x;
-      er.pos.z = pushed.z;
+      er.pos.x += (kx / kLen) * 2.2;
+      er.pos.z += (kz / kLen) * 2.2;
       meleeHit = true;
     } else if (ed.alive && Math.hypot(origin.x - ed.pos.x, origin.z - ed.pos.z) < 10.5 && ed.alt < 7) {
       this.applyDamageToDragon(enemyDragonSlot, slot === 'H4' ? 28 : 22, slot);
@@ -3248,6 +3519,11 @@ export class Arena3D implements AfterViewInit, OnDestroy {
         this.damageSoldier(s, 48, slot, false);
         meleeHit = true;
       }
+    }
+
+    if (this.shruikan?.alive && origin.distanceTo(this.shruikan.pos) < 15) {
+      this.damageShruikan(34, slot, false);
+      meleeHit = true;
     }
 
     // Also launch a glowing rune bolt toward nearest alive enemy target (soft-lock) or straight ahead
@@ -3300,7 +3576,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     this.spawnBeacon(this.campPos.x, this.campPos.z, '#d96b27');
     this.spawnBeacon(this.shelterPos.x, this.shelterPos.z, '#5ee0b0');
     this.spawnBeacon(this.castlePos.x, this.castlePos.z, '#ff3d47');
-    this.showDamage('Ping: vejce, jádro, tábor, léčivá skála i Hrad Galbatorixe označeny');
+    this.showDamage('Ping: vejce, jádro, tábor, léčivá skála, Hrad i Shrujkan označeni');
   }
 
   goToCastle(): void {
@@ -3329,7 +3605,246 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       this.riders.H4.yaw = faceYaw;
     }
     this.audio.playTelepathyPing('high');
-    this.showDamage('Před branami Hradu Galbatorixe!');
+    this.showDamage(this.shruikan?.alive ? 'Před branami Hradu — nad hlavou krouží Shrujkan!' : 'Před branami Hradu Galbatorixe!');
+  }
+
+  acceptGalbatorixService(): void {
+    this.state.galbatorixServing.set(true);
+    this.state.galbatorixDeclined.set(false);
+    this.state.galbatorixQuestIndex.set(0);
+    this.state.galbatorixAllDone.set(false);
+    if (this.shruikan) {
+      this.shruikan.provoked = false;
+      this.shruikan.breathTimer = 0;
+    }
+    const first = GALBATORIX_QUESTS[0];
+    this.audio.playRoar(false);
+    this.showDamage(`Přísaha přijata! Shrujkan tě respektuje. Úkol 1/10: ${first.title}`);
+  }
+
+  declineGalbatorixService(): void {
+    this.state.galbatorixDeclined.set(true);
+    this.audio.playTelepathyPing('low');
+    this.showDamage('Odmítl jsi službu Galbatorixovi.');
+  }
+
+  private damageShruikan(dmg: number, attacker: DamageSource, silentDot: boolean): void {
+    if (!this.shruikan || !this.shruikan.alive) return;
+    this.shruikan.hp = Math.max(0, this.shruikan.hp - dmg);
+    this.shruikan.provoked = true;
+    this.shruikan.hitFlash = 0.22;
+    this.state.shruikanHp.set(this.shruikan.hp);
+    if (!silentDot) {
+      this.audio.playClawHit();
+      this.showDamage(`Shrujkan -${Math.round(dmg)} (${Math.round(this.shruikan.hp)}/${this.shruikan.maxHp} · ${attacker})`);
+    }
+    if (this.shruikan.hp <= 0) {
+      this.shruikan.alive = false;
+      this.shruikan.rig.root.visible = false;
+      this.state.shruikanAlive.set(false);
+      this.state.shruikanNearby.set(false);
+      this.state.shruikanHostile.set(false);
+      this.state.killCount.update((k) => k + 1);
+      this.audio.playRoar(false);
+      this.showDamage('Obří drak Shrujkan byl poražen!');
+      this.state.pushMessage('Bitva', 'Veřejný kód', `Kolosální černý drak Shrujkan padl rukou ${attacker}!`, false);
+      this.subtitleTimer = 4.5;
+    }
+  }
+
+  private updateShruikan(dt: number): void {
+    if (!this.shruikan || !this.shruikan.alive || !this.dragons || !this.riders) return;
+    const shr = this.shruikan;
+    const castleY = groundHeightAt(this.castlePos.x, this.castlePos.z);
+
+    // Find nearest alive player target to determine proximity & hostility
+    let nearestPos: THREE.Vector3 | null = null;
+    let nearestDist = Infinity;
+    const consider = (pos: THREE.Vector3, active: boolean) => {
+      if (!active) return;
+      const d = Math.hypot(pos.x - this.castlePos.x, pos.z - this.castlePos.z);
+      const sd = Math.hypot(pos.x - shr.pos.x, pos.z - shr.pos.z);
+      const best = Math.min(d, sd);
+      if (best < nearestDist) {
+        nearestDist = best;
+        nearestPos = pos;
+      }
+    };
+    consider(this.dragons.H1.pos, this.dragons.H1.alive && !(this.resting.H1 && this.isInCamp(this.dragons.H1.pos.x, this.dragons.H1.pos.z)));
+    consider(this.dragons.H3.pos, this.dragons.H3.alive && !(this.resting.H3 && this.isInCamp(this.dragons.H3.pos.x, this.dragons.H3.pos.z)));
+    consider(this.riders.H2.pos, this.riders.H2.alive && !this.riders.H2.isMounted && !this.isRiderHiddenInShelter('H2'));
+    consider(this.riders.H4.pos, this.riders.H4.alive && !this.riders.H4.isMounted && !this.isRiderHiddenInShelter('H4'));
+
+    const nearby = !this.state.inMainMenu() && nearestDist < 135;
+    if (this.state.shruikanNearby() !== nearby) this.state.shruikanNearby.set(nearby);
+
+    const isHostile =
+      !this.state.inMainMenu() &&
+      nearestPos !== null &&
+      ((!this.state.galbatorixServing() && nearestDist < 95) || (shr.provoked && nearestDist < 145));
+    if (this.state.shruikanHostile() !== isHostile) this.state.shruikanHostile.set(isHostile);
+
+    // Choose flight destination: swooping orbit around target when hostile, majestic castle patrol otherwise
+    let targetX = this.castlePos.x;
+    let targetY = castleY + 34;
+    let targetZ = this.castlePos.z;
+    if (isHostile && nearestPos) {
+      shr.orbitAngle += dt * 0.58;
+      const tPos = nearestPos as THREE.Vector3;
+      targetX = tPos.x + Math.cos(shr.orbitAngle) * 28;
+      targetZ = tPos.z + Math.sin(shr.orbitAngle) * 28;
+      targetY = Math.max(groundHeightAt(targetX, targetZ) + 14, tPos.y + 13 + Math.sin(this.elapsed * 1.4) * 4);
+    } else {
+      shr.orbitAngle += dt * 0.24;
+      targetX = this.castlePos.x + Math.cos(shr.orbitAngle) * 44;
+      targetZ = this.castlePos.z + Math.sin(shr.orbitAngle) * 44;
+      targetY = castleY + 34 + Math.sin(this.elapsed * 0.9) * 5;
+    }
+
+    const dx = targetX - shr.pos.x;
+    const dy = targetY - shr.pos.y;
+    const dz = targetZ - shr.pos.z;
+    const dLen = Math.hypot(dx, dz) || 1;
+    const speed = isHostile ? 26 : 16;
+    shr.pos.x += (dx / dLen) * Math.min(dLen, speed * dt);
+    shr.pos.z += (dz / dLen) * Math.min(dLen, speed * dt);
+    shr.pos.y = THREE.MathUtils.damp(shr.pos.y, targetY, isHostile ? 2.4 : 1.6, dt);
+
+    const desiredYaw = Math.atan2(dx, dz);
+    let diff = desiredYaw - shr.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    shr.yaw += diff * Math.min(1, dt * (isHostile ? 3.2 : 1.8));
+
+    shr.rig.root.position.copy(shr.pos);
+    shr.rig.root.rotation.y = shr.yaw;
+    shr.rig.body.rotation.z = THREE.MathUtils.clamp(-diff * 0.5, -0.42, 0.42);
+    shr.rig.body.rotation.x = THREE.MathUtils.clamp(-dy * 0.025, -0.25, 0.25);
+
+    // Heavy colossal wingbeats & tail undulation
+    const flap = Math.sin(this.elapsed * (isHostile ? 4.4 : 2.9)) * 0.58;
+    shr.rig.leftWingPivot.rotation.z = flap;
+    shr.rig.rightWingPivot.rotation.z = -flap;
+    shr.rig.neckPivot.rotation.x = Math.sin(this.elapsed * 1.4) * 0.08 + (shr.breathTimer > 0 ? -0.18 : 0);
+    shr.rig.jawPivot.rotation.x = shr.breathTimer > 0 ? 0.52 : 0.08 + Math.sin(this.elapsed * 2.0) * 0.04;
+    shr.rig.tailSegments.forEach((seg, idx) => {
+      seg.rotation.y = Math.sin(this.elapsed * 2.6 - idx * 0.7) * 0.2;
+    });
+
+    // Hit flash on scales
+    if (shr.hitFlash > 0) {
+      shr.hitFlash = Math.max(0, shr.hitFlash - dt);
+      shr.rig.scaleMat.emissive.set('#6dd6ff');
+      shr.rig.scaleMat.emissiveIntensity = shr.hitFlash * 2.5;
+    } else if (shr.rig.scaleMat.emissiveIntensity > 0) {
+      shr.rig.scaleMat.emissiveIntensity = 0;
+    }
+
+    // Icy-blue flame projectile attack when hostile
+    shr.fireCooldown = Math.max(0, shr.fireCooldown - dt);
+    shr.breathTimer = Math.max(0, shr.breathTimer - dt);
+    if (isHostile && nearestPos && shr.fireCooldown <= 0) {
+      const aimTarget = nearestPos as THREE.Vector3;
+      const distToTarget = shr.pos.distanceTo(aimTarget);
+      if (distToTarget < 88) {
+        shr.fireCooldown = 3.2;
+        shr.breathTimer = 0.85;
+        const start = new THREE.Vector3();
+        shr.rig.muzzleSocket.getWorldPosition(start);
+        const dir = aimTarget.clone().add(_vec3C.set(0, 2.2, 0)).sub(start).normalize();
+        const bolt = new THREE.Mesh(
+          new THREE.SphereGeometry(0.95, 10, 10),
+          new THREE.MeshBasicMaterial({ color: '#7de0ff' })
+        );
+        bolt.position.copy(start);
+        this.scene.add(bolt);
+        this.projectiles.push({
+          mesh: bolt,
+          vel: dir.multiplyScalar(38),
+          ttl: 3.4,
+          friendly: false,
+          owner: 'shruikan',
+          damage: 20,
+        });
+      }
+    }
+
+    // Breath cone glow pulse
+    const targetOpacity = shr.breathTimer > 0 ? 0.72 : 0;
+    (shr.flameOuter.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.damp(
+      (shr.flameOuter.material as THREE.MeshBasicMaterial).opacity,
+      targetOpacity,
+      10,
+      dt
+    );
+    (shr.flameInner.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.damp(
+      (shr.flameInner.material as THREE.MeshBasicMaterial).opacity,
+      targetOpacity * 1.1,
+      10,
+      dt
+    );
+    const len = 11.5;
+    shr.flameOuter.scale.set(2.4, 2.4, len);
+    shr.flameInner.scale.set(1.9, 1.9, len * 0.88);
+  }
+
+  private updateGalbatorixQuests(dt: number): void {
+    if (!this.dragons || !this.galbatorixGroup) return;
+    const h1 = this.dragons.H1;
+    const h3 = this.dragons.H3;
+    const nearH1 = h1.alive && Math.hypot(h1.pos.x - this.galbatorixPos.x, h1.pos.z - this.galbatorixPos.z) < 38;
+    const nearH3 = h3.alive && Math.hypot(h3.pos.x - this.galbatorixPos.x, h3.pos.z - this.galbatorixPos.z) < 38;
+    const prevNear = this.state.dragonNearGalbatorix();
+    if (prevNear.H1 !== nearH1 || prevNear.H3 !== nearH3) {
+      this.state.dragonNearGalbatorix.set({ H1: nearH1, H3: nearH3 });
+    }
+
+    const q = this.state.activeGalbatorixQuest();
+    if (!q || !this.questBeaconGroup) return;
+
+    const qy = groundHeightAt(q.x, q.z);
+    this.questBeaconGroup.position.set(q.x, qy, q.z);
+    this.questBeaconRing.rotation.z += dt * 1.4;
+    this.questBeaconRing.position.y = 2.6 + Math.sin(this.elapsed * 2.5) * 0.6;
+
+    const d1 = Math.round(Math.hypot(h1.pos.x - q.x, h1.pos.z - q.z));
+    const d3 = Math.round(Math.hypot(h3.pos.x - q.x, h3.pos.z - q.z));
+    this.state.galbatorixQuestDist.set({ H1: d1, H3: d3 });
+
+    const dirLabelFor = (dr: DragonActor): string => {
+      const dx = q.x - dr.pos.x;
+      const dz = q.z - dr.pos.z;
+      const worldAngle = Math.atan2(dx, -dz); // 0 = North (-Z), PI/2 = East (+X)
+      const worldDirs = ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'];
+      const worldIdx = (Math.round(worldAngle / (Math.PI / 4)) + 8) % 8;
+      // Camera looks along (-sin(camYaw), -cos(camYaw))
+      const lookAngle = Math.atan2(-Math.sin(dr.camYaw), Math.cos(dr.camYaw));
+      const rel = worldAngle - lookAngle;
+      const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+      const norm = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
+      return `${arrows[norm]} ${worldDirs[worldIdx]}`;
+    };
+    this.state.galbatorixQuestDir.set({ H1: dirLabelFor(h1), H3: dirLabelFor(h3) });
+
+    const reached = (h1.alive && d1 <= 28) || (h3.alive && d3 <= 28);
+    if (reached && !this.state.inMainMenu()) {
+      const nextIdx = this.state.galbatorixQuestIndex() + 1;
+      this.audio.playTelepathyPing('resonant');
+      if (nextIdx >= GALBATORIX_QUESTS.length) {
+        this.state.galbatorixAllDone.set(true);
+        // Reward both dragons with full restoration & empowered max HP!
+        (['H1', 'H3'] as const).forEach((s) => {
+          const dr = this.dragons[s];
+          dr.maxHp = Math.max(dr.maxHp, s === 'H1' ? 360 : 260);
+          dr.hp = dr.maxHp;
+        });
+        this.showDamage('Všech 10 úkolů splněno! Galbatorix ti zvýšil sílu (+HP).');
+      } else {
+        this.state.galbatorixQuestIndex.set(nextIdx);
+        const nextQ = GALBATORIX_QUESTS[nextIdx];
+        this.showDamage(`Úkol ${q.index}/10 splněn! Další: ${nextQ.title}`);
+      }
+    }
   }
 
   returnToCamp(): void {
@@ -3448,6 +3963,7 @@ export class Arena3D implements AfterViewInit, OnDestroy {
     if (Math.hypot(wx - this.cathedralPos.x, wz - this.cathedralPos.z) < 30 + extraPad) return true;
     if (Math.hypot(wx - this.cavePos.x, wz - this.cavePos.z) < 46 + extraPad) return true;
     if (Math.hypot(wx - (this.cavePos.x + 28), wz - (this.cavePos.z - 16)) < 26 + extraPad) return true;
+    if (EXTRA_CAVE_COORDS.some((c) => Math.hypot(wx - c.x, wz - c.z) < 46 + extraPad)) return true;
     if (Math.hypot(wx - this.campPos.x, wz - this.campPos.z) < 34 + extraPad) return true;
     if (Math.hypot(wx - this.shelterPos.x, wz - this.shelterPos.z) < 20 + extraPad) return true;
     if (Math.hypot(wx - this.castlePos.x, wz - this.castlePos.z) < 50 + extraPad) return true;
@@ -3681,6 +4197,21 @@ export class Arena3D implements AfterViewInit, OnDestroy {
       s.fireCooldown = s.isCampGuard ? 99 : 2.0 + Math.random() * 1.8;
       s.pos.set(s.homeX, groundHeightAt(s.homeX, s.homeZ), s.homeZ);
       s.group.visible = true;
+    }
+
+    // Revive and reset Shruikan above Galbatorix's Castle
+    if (this.shruikan) {
+      const castleY = groundHeightAt(this.castlePos.x, this.castlePos.z);
+      this.shruikan.alive = true;
+      this.shruikan.hp = this.shruikan.maxHp;
+      this.shruikan.provoked = false;
+      this.shruikan.hitFlash = 0;
+      this.shruikan.orbitAngle = 0;
+      this.shruikan.fireCooldown = 3.0;
+      this.shruikan.breathTimer = 0;
+      this.shruikan.pos.set(this.castlePos.x + 44, castleY + 34, this.castlePos.z);
+      this.shruikan.rig.root.position.copy(this.shruikan.pos);
+      this.shruikan.rig.root.visible = true;
     }
 
     this.state.playerMounted.set({ H2: false, H4: false });
