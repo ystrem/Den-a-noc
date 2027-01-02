@@ -1,10 +1,12 @@
 import { Injectable, OnDestroy, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { ANCIENT_CODE_SPELLS, ActiveView, RADIAL_MESSAGES } from '../models/game.data';
+import { ActiveView } from '../models/game.data';
 import { AudioSynth } from './audio-synth';
 import { GameState } from './game-state';
 
 const NAV_TABS: ActiveView[] = ['arena', 'editor', 'controls', 'world'];
+
+type UiMode = 'menu' | 'panel' | 'caveMap' | 'weather' | 'forge' | 'dragonSkills' | 'tab' | 'arena';
 
 @Injectable({ providedIn: 'root' })
 export class GamepadUi implements OnDestroy {
@@ -17,9 +19,10 @@ export class GamepadUi implements OnDestroy {
   private lastTick = 0;
   private navRepeatTimer = 0;
   private actionLockTimer = 0;
-  private prevButtons: boolean[] = [];
+  private prevButtons: boolean[][] = [[], [], [], []];
+  private selectHoldTimers: number[] = [0, 0, 0, 0];
   private focusedEl: HTMLElement | null = null;
-  private lastMode: 'menu' | 'wheel' | 'tab' | 'arena' = 'menu';
+  private lastMode: UiMode = 'menu';
 
   constructor() {
     if (this.isBrowser) {
@@ -44,8 +47,12 @@ export class GamepadUi implements OnDestroy {
     this.rafId = requestAnimationFrame(this.loop);
   };
 
-  private getCurrentMode(): 'menu' | 'wheel' | 'tab' | 'arena' {
-    if (this.state.radialOpen() || this.state.ancientWheelOpen()) return 'wheel';
+  private getCurrentMode(): UiMode {
+    if (this.state.dragonSkillsOpen()) return 'dragonSkills';
+    if (this.state.forgeOpen()) return 'forge';
+    if (this.state.radialOpen() || this.state.ancientWheelOpen()) return 'panel';
+    if (this.state.caveMapOpen()) return 'caveMap';
+    if (this.state.weatherPanelOpen()) return 'weather';
     if (this.state.inMainMenu()) return 'menu';
     if (this.state.activeView() !== 'arena') return 'tab';
     return 'arena';
@@ -66,175 +73,215 @@ export class GamepadUi implements OnDestroy {
       return;
     }
 
-    const gp = connected[0];
-    const pressed = (i: number) => Boolean(gp.buttons[i]?.pressed);
-    const just = (i: number) => pressed(i) && !this.prevButtons[i];
-    const dead = (v: number) => (Math.abs(v) < 0.35 ? 0 : v);
-
     const mode = this.getCurrentMode();
     if (mode !== this.lastMode) {
       this.lastMode = mode;
       this.actionLockTimer = 0.2;
       this.navRepeatTimer = 0.16;
-      if (mode === 'arena' || mode === 'wheel') {
+      if (mode === 'arena') {
         this.clearFocusRing();
       } else {
-        this.ensureValidFocus(mode);
+        setTimeout(() => this.ensureValidFocus(mode), 20);
       }
     }
 
     if (this.navRepeatTimer > 0) this.navRepeatTimer -= dt;
     if (this.actionLockTimer > 0) this.actionLockTimer -= dt;
 
-    // Global 3-lines Menu/Options button (button 9): starts game from main menu, toggles Messages wheel in-game
-    if (just(9) && this.actionLockTimer <= 0) {
-      if (this.state.inMainMenu()) {
-        this.state.startGame();
-        this.audio.playWingFlap();
-      } else if (this.state.radialOpen() || this.state.ancientWheelOpen()) {
-        this.state.radialOpen.set(false);
-        this.state.ancientWheelOpen.set(false);
-      } else if (this.state.activeView() !== 'arena') {
-        this.state.activeView.set('arena');
-        this.state.radialOpen.set(true);
-      } else {
-        this.state.radialOpen.set(true);
+    const dead = (v: number) => (Math.abs(v) < 0.35 ? 0 : v);
+    const maxPads = Math.min(4, connected.length);
+
+    // Track global Start/Menu (button 9) & long-hold Select (button 8 >= 0.7s) across ALL gamepads
+    for (let i = 0; i < maxPads; i++) {
+      const gp = connected[i];
+      const prev = this.prevButtons[i] ?? [];
+      const pressed = (b: number) => Boolean(gp.buttons[b]?.pressed);
+      const just = (b: number) => pressed(b) && !prev[b];
+
+      if (just(9) && this.actionLockTimer <= 0) {
+        if (this.state.inMainMenu()) {
+          this.state.startGame();
+          this.audio.playWingFlap();
+        } else if (mode === 'panel') {
+          this.state.radialOpen.set(false);
+          this.state.ancientWheelOpen.set(false);
+        } else if (mode === 'caveMap') {
+          this.state.caveMapOpen.set(false);
+        } else if (mode === 'dragonSkills') {
+          this.state.dragonSkillsOpen.set(false);
+        } else if (mode === 'forge') {
+          this.state.forgeOpen.set(false);
+        } else if (mode === 'weather') {
+          this.state.weatherPanelOpen.set(false);
+        } else if (this.state.activeView() !== 'arena') {
+          this.state.activeView.set('arena');
+          this.state.radialOpen.set(true);
+        } else {
+          this.state.radialOpen.set(true);
+        }
+        this.actionLockTimer = 0.26;
+        this.snapshotAllButtons(connected);
+        return;
       }
-      this.actionLockTimer = 0.28;
-      this.prevButtons = gp.buttons.map((b) => Boolean(b?.pressed));
-      return;
-    }
 
-    // Global Select / View button (button 8): toggle Main Menu
-    if (just(8) && this.actionLockTimer <= 0) {
-      if (this.state.inMainMenu()) {
-        this.state.startGame();
-        this.audio.playWingFlap();
+      // Short press of Select (button 8) stays FREE inside Arena so riders can use their inventory slot!
+      // Holding Select >= 0.7s opens/closes Main Menu from anywhere.
+      if (pressed(8)) {
+        this.selectHoldTimers[i] += dt;
+        if (this.selectHoldTimers[i] >= 0.7 && this.actionLockTimer <= 0) {
+          this.selectHoldTimers[i] = 0;
+          if (this.state.inMainMenu()) {
+            this.state.startGame();
+            this.audio.playWingFlap();
+          } else {
+            this.state.weatherPanelOpen.set(false);
+            this.state.caveMapOpen.set(false);
+            this.state.openMainMenu();
+          }
+          this.actionLockTimer = 0.35;
+          this.snapshotAllButtons(connected);
+          return;
+        }
       } else {
-        this.state.openMainMenu();
+        this.selectHoldTimers[i] = 0;
       }
-      this.actionLockTimer = 0.28;
-      this.prevButtons = gp.buttons.map((b) => Boolean(b?.pressed));
-      return;
     }
 
-    const lx = dead(gp.axes[0] ?? 0);
-    const ly = dead(gp.axes[1] ?? 0);
-    const up = just(12) || (pressed(12) && this.navRepeatTimer <= 0) || (ly < -0.5 && this.navRepeatTimer <= 0);
-    const down = just(13) || (pressed(13) && this.navRepeatTimer <= 0) || (ly > 0.5 && this.navRepeatTimer <= 0);
-    const left = just(14) || (pressed(14) && this.navRepeatTimer <= 0) || (lx < -0.5 && this.navRepeatTimer <= 0);
-    const right = just(15) || (pressed(15) && this.navRepeatTimer <= 0) || (lx > 0.5 && this.navRepeatTimer <= 0);
+    if (mode !== 'arena') {
+      // Allow ANY connected gamepad to navigate menus, tabs, messages panel, cave map, and weather popover
+      let handledNav = false;
+      let handledAction = false;
 
-    if (mode === 'wheel') {
-      this.handleWheelInput(gp, just, up, down, left, right);
-    } else if (mode === 'menu' || mode === 'tab') {
-      this.handleMenuAndTabInput(mode, just, up, down, left, right);
-    }
+      for (let i = 0; i < maxPads; i++) {
+        const gp = connected[i];
+        const prev = this.prevButtons[i] ?? [];
+        const pressed = (b: number) => Boolean(gp.buttons[b]?.pressed);
+        const just = (b: number) => pressed(b) && !prev[b];
 
-    this.prevButtons = gp.buttons.map((b) => Boolean(b?.pressed));
-  }
+        const lx = dead(gp.axes[0] ?? 0);
+        const ly = dead(gp.axes[1] ?? 0);
+        const up = just(12) || (pressed(12) && this.navRepeatTimer <= 0) || (ly < -0.55 && this.navRepeatTimer <= 0);
+        const down = just(13) || (pressed(13) && this.navRepeatTimer <= 0) || (ly > 0.55 && this.navRepeatTimer <= 0);
+        const left = just(14) || (pressed(14) && this.navRepeatTimer <= 0) || (lx < -0.55 && this.navRepeatTimer <= 0);
+        const right = just(15) || (pressed(15) && this.navRepeatTimer <= 0) || (lx > 0.55 && this.navRepeatTimer <= 0);
 
-  private handleWheelInput(
-    gp: Gamepad,
-    just: (i: number) => boolean,
-    up: boolean,
-    down: boolean,
-    left: boolean,
-    right: boolean
-  ): void {
-    const isAncient = this.state.ancientWheelOpen();
-    const items: { id: string; angle: number }[] = isAncient ? ANCIENT_CODE_SPELLS : RADIAL_MESSAGES;
+        if (!handledAction && this.handleOverlayOrMenuAction(mode, just)) {
+          handledAction = true;
+          break;
+        }
 
-    // Direct analog stick angle aiming
-    const rawX = gp.axes[0] ?? 0;
-    const rawY = gp.axes[1] ?? 0;
-    const mag = Math.hypot(rawX, rawY);
-    if (mag > 0.45) {
-      let deg = (Math.atan2(rawY, rawX) * 180) / Math.PI + 90;
-      deg = ((deg % 360) + 360) % 360;
-      let best = items[0];
-      let bestDiff = 999;
-      for (const it of items) {
-        const d = Math.abs(((deg - it.angle + 540) % 360) - 180);
-        if (d < bestDiff) {
-          bestDiff = d;
-          best = it;
+        if (!handledNav && (up || down || left || right)) {
+          this.handleDirectionalFocus(mode, up, down, left, right);
+          handledNav = true;
         }
       }
-      this.state.radialHoveredId.set(best.id);
-    } else if (up || down || left || right) {
-      // D-Pad steps cleanly around wheel items
-      const idx = Math.max(0, items.findIndex((i) => i.id === this.state.radialHoveredId()));
-      const step = right || down ? 1 : -1;
-      const next = (idx + step + items.length) % items.length;
-      this.state.radialHoveredId.set(items[next].id);
-      this.navRepeatTimer = 0.2;
     }
 
-    // Y toggles Ancient Code phrasing inside Telepathy wheel
-    if (!isAncient && just(3) && this.actionLockTimer <= 0) {
-      this.state.radialAncientMode.update((v) => !v);
-      this.actionLockTimer = 0.2;
-    }
+    this.snapshotAllButtons(connected);
+  }
 
-    // A confirms selection
-    if (just(0) && this.actionLockTimer <= 0) {
-      const id = this.state.radialHoveredId();
-      if (isAncient) {
-        this.castSpellById(id);
-      } else {
-        this.sendRadialById(id);
-      }
-      this.actionLockTimer = 0.26;
-    }
-
-    // B or LB closes wheel
-    if ((just(1) || just(4)) && this.actionLockTimer <= 0) {
-      this.state.radialOpen.set(false);
-      this.state.ancientWheelOpen.set(false);
-      this.actionLockTimer = 0.22;
+  private snapshotAllButtons(connected: Gamepad[]): void {
+    for (let i = 0; i < Math.min(4, connected.length); i++) {
+      this.prevButtons[i] = connected[i].buttons.map((b) => Boolean(b?.pressed));
     }
   }
 
-  private handleMenuAndTabInput(
-    mode: 'menu' | 'tab',
-    just: (i: number) => boolean,
-    up: boolean,
-    down: boolean,
-    left: boolean,
-    right: boolean
-  ): void {
-    // LB / RB cycles top tabs in tab mode, or adjusts player count in main menu
-    if (just(4) || just(5)) {
-      const dir = just(5) ? 1 : -1;
+  private handleOverlayOrMenuAction(mode: Exclude<UiMode, 'arena'>, just: (i: number) => boolean): boolean {
+    // LB / RB cycles tabs in tab mode or player count in main menu
+    if ((just(4) || just(5)) && this.actionLockTimer <= 0) {
       if (mode === 'menu') {
+        const dir = just(5) ? 1 : -1;
         const next = Math.max(1, Math.min(4, this.state.playerCount() + dir)) as 1 | 2 | 3 | 4;
         this.state.setPlayerCount(next);
-        this.navRepeatTimer = 0.18;
-      } else {
+        this.actionLockTimer = 0.18;
+        return true;
+      }
+      if (mode === 'tab') {
+        const dir = just(5) ? 1 : -1;
         const idx = NAV_TABS.indexOf(this.state.activeView());
         const next = NAV_TABS[(idx + dir + NAV_TABS.length) % NAV_TABS.length];
         this.state.activeView.set(next);
-        this.navRepeatTimer = 0.2;
+        this.actionLockTimer = 0.2;
         setTimeout(() => this.ensureValidFocus('tab'), 40);
+        return true;
       }
-      return;
+      if (just(4)) {
+        this.closeActiveOverlay(mode);
+        return true;
+      }
     }
 
-    // B closes menu / returns to arena
+    // RT (button 7) opens/closes Dragon Skill Tree from signpost menu, main menu, tabs, or the tree itself
+    if (just(7) && this.actionLockTimer <= 0) {
+      if (mode === 'dragonSkills') {
+        this.state.dragonSkillsOpen.set(false);
+        this.actionLockTimer = 0.24;
+        return true;
+      }
+      if (mode === 'panel' || mode === 'menu' || mode === 'tab') {
+        this.state.radialOpen.set(false);
+        this.state.ancientWheelOpen.set(false);
+        this.state.dragonSkillsOpen.set(true);
+        this.actionLockTimer = 0.24;
+        return true;
+      }
+    }
+
+    // B closes current overlay or returns to arena
     if (just(1) && this.actionLockTimer <= 0) {
       if (mode === 'menu') {
         this.state.startGame();
-      } else {
+      } else if (mode === 'tab') {
         this.state.activeView.set('arena');
+      } else {
+        this.closeActiveOverlay(mode);
       }
       this.actionLockTimer = 0.24;
-      return;
+      return true;
     }
 
+    // A activates focused control
+    if (just(0) && this.actionLockTimer <= 0) {
+      this.ensureValidFocus(mode);
+      if (this.focusedEl) {
+        this.focusedEl.click();
+        this.actionLockTimer = 0.22;
+        setTimeout(() => {
+          const curMode = this.getCurrentMode();
+          if (curMode !== 'arena') this.ensureValidFocus(curMode);
+        }, 50);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private closeActiveOverlay(mode: Exclude<UiMode, 'arena'>): void {
+    if (mode === 'panel') {
+      this.state.radialOpen.set(false);
+      this.state.ancientWheelOpen.set(false);
+    } else if (mode === 'caveMap') {
+      this.state.caveMapOpen.set(false);
+    } else if (mode === 'weather') {
+      this.state.weatherPanelOpen.set(false);
+    } else if (mode === 'forge') {
+      this.state.forgeOpen.set(false);
+    } else if (mode === 'dragonSkills') {
+      this.state.dragonSkillsOpen.set(false);
+    }
+  }
+
+  private handleDirectionalFocus(
+    mode: Exclude<UiMode, 'arena'>,
+    up: boolean,
+    down: boolean,
+    left: boolean,
+    right: boolean
+  ): void {
     this.ensureValidFocus(mode);
 
-    // Adjust focused range slider with Left/Right D-Pad
+    // Adjust focused range slider with Left/Right
     if (this.focusedEl instanceof HTMLInputElement && this.focusedEl.type === 'range' && (left || right)) {
       const step = Number(this.focusedEl.step) || 1;
       const min = Number(this.focusedEl.min) || 0;
@@ -248,28 +295,29 @@ export class GamepadUi implements OnDestroy {
       return;
     }
 
-    if (up || down || left || right) {
-      const list = this.getFocusableElements(mode);
-      if (list.length === 0) return;
-      const currIdx = this.focusedEl ? list.indexOf(this.focusedEl) : -1;
-      const delta = right || down ? 1 : -1;
-      const nextIdx = currIdx === -1 ? 0 : (currIdx + delta + list.length) % list.length;
-      this.setFocusedElement(list[nextIdx]);
-      this.navRepeatTimer = 0.18;
-    }
-
-    if (just(0) && this.actionLockTimer <= 0) {
-      if (this.focusedEl) {
-        this.focusedEl.click();
-        this.actionLockTimer = 0.22;
-      }
-    }
+    const list = this.getFocusableElements(mode);
+    if (list.length === 0) return;
+    const currIdx = this.focusedEl ? list.indexOf(this.focusedEl) : -1;
+    const delta = right || down ? 1 : -1;
+    const nextIdx = currIdx === -1 ? 0 : (currIdx + delta + list.length) % list.length;
+    this.setFocusedElement(list[nextIdx]);
+    this.navRepeatTimer = 0.17;
   }
 
-  private getFocusableElements(mode: 'menu' | 'tab'): HTMLElement[] {
-    const scope = mode === 'menu' ? document.querySelector('app-main-menu') : document.querySelector('main');
+  private getFocusableElements(mode: Exclude<UiMode, 'arena'>): HTMLElement[] {
+    let scope: Element | null = null;
+    if (mode === 'menu') scope = document.querySelector('app-main-menu');
+    else if (mode === 'panel') scope = document.querySelector('app-radial-menu');
+    else if (mode === 'caveMap') scope = document.querySelector('app-cave-map');
+    else if (mode === 'weather') scope = document.querySelector('[data-gp-scope="weather"]');
+    else if (mode === 'forge') scope = document.querySelector('app-relic-forge');
+    else if (mode === 'dragonSkills') scope = document.querySelector('app-dragon-skills');
+    else scope = document.querySelector('main');
+
     if (!scope) return [];
-    const nodes = scope.querySelectorAll<HTMLElement>('button:not([disabled]), input[type="range"]:not([disabled])');
+    const nodes = scope.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input[type="range"]:not([disabled]), select:not([disabled])'
+    );
     const visible: HTMLElement[] = [];
     for (const el of Array.from(nodes)) {
       const rect = el.getBoundingClientRect();
@@ -278,7 +326,7 @@ export class GamepadUi implements OnDestroy {
     return visible;
   }
 
-  private ensureValidFocus(mode: 'menu' | 'tab'): void {
+  private ensureValidFocus(mode: Exclude<UiMode, 'arena'>): void {
     const list = this.getFocusableElements(mode);
     if (list.length === 0) {
       this.clearFocusRing();
@@ -303,32 +351,5 @@ export class GamepadUi implements OnDestroy {
       this.focusedEl.removeAttribute('data-gp-focus');
       this.focusedEl = null;
     }
-  }
-
-  private sendRadialById(id: string): void {
-    const opt = RADIAL_MESSAGES.find((m) => m.id === id) ?? RADIAL_MESSAGES[0];
-    this.audio.playTelepathyPing(opt.voiceTone);
-    this.state.sendQuickRadial(opt.id, this.state.radialAncientMode());
-    this.state.radialOpen.set(false);
-  }
-
-  private castSpellById(id: string): void {
-    const sp = ANCIENT_CODE_SPELLS.find((s) => s.id === id) ?? ANCIENT_CODE_SPELLS[0];
-    this.audio.playTelepathyPing('resonant');
-    const rider = this.state.currentRider();
-    this.state.pushMessage(
-      `${rider.name} (${this.state.activeRiderSlot()})`,
-      'Veřejný kód',
-      `${sp.word}! — ${sp.effect}`,
-      true
-    );
-    if (sp.id === 'rally') {
-      this.state.soldierLoyalty.update((v) => Math.min(100, v + 18));
-    } else if (sp.id === 'shield') {
-      this.state.emitAction('shield');
-    } else if (sp.id === 'lance') {
-      this.state.emitAction('flameBurst');
-    }
-    this.state.ancientWheelOpen.set(false);
   }
 }

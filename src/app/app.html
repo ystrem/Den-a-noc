@@ -6,7 +6,7 @@
       class="font-display text-base sm:text-lg font-semibold tracking-tight text-[#ece9e3] whitespace-nowrap shrink-0"
       (click)="$event.preventDefault(); state.openMainMenu()"
     >
-      Čtyři hlasy nad popelem
+      Dračí cesta
     </a>
 
     <nav class="flex items-center gap-6 text-sm font-medium">
@@ -26,7 +26,26 @@
       }
     </nav>
 
-    <div class="flex items-center shrink-0">
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#261611] border border-[#ff7d3b]/45 text-[#ffb48a] hover:bg-[#351f17] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        (click)="state.dragonSkillsOpen.set(true)"
+      >
+        <span>Dovednosti</span>
+        @if (state.totalDragonSkillPoints() > 0) {
+          <span class="px-1.5 py-0.5 rounded bg-[#ff7d3b] text-[#0c0d10] text-[10px] font-mono-tech font-bold leading-none tabular-nums">
+            {{ state.totalDragonSkillPoints() }}
+          </span>
+        }
+      </button>
+      <button
+        type="button"
+        class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#241b12] border border-[#e6b86a]/45 text-[#f3cf8c] hover:bg-[#312418] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        (click)="state.forgeOpen.set(true)"
+      >
+        Kovář
+      </button>
       <button
         type="button"
         class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#d96b27] text-[#0c0d10] hover:bg-[#e57c3b] transition-colors cursor-pointer whitespace-nowrap shrink-0"
@@ -59,4 +78,6 @@
   </main>
 
   <app-radial-menu />
+  <app-relic-forge />
+  <app-dragon-skills />
 </div>

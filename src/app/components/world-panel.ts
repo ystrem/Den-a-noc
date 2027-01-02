@@ -30,7 +30,7 @@ import { GameState } from '../services/game-state';
           <div class="space-y-1">
             <div class="flex items-center gap-2 text-xs text-[#5ee0b0]">
               <mat-icon class="!text-[16px] !w-[16px] !h-[16px]">landscape</mat-icon>
-              <span>{{ state.caveRecords().length }} dračích jeskyní · {{ claimedCount() }} obsazených · {{ sanctuaryCount() }} útočišť</span>
+              <span>{{ state.caveRecords().length }} dračích jeskyní · Prozkoumáno {{ state.cavesExploredCount() }} · Relikvie {{ state.relicsCollectedCount() }} · {{ state.currentWeather().shortLabel }}</span>
             </div>
             <h3 class="font-display text-2xl font-semibold text-[#ece9e3]">Mapa a správa dračích jeskyní</h3>
             <p class="text-xs text-[#9c978e]">

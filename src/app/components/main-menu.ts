@@ -19,7 +19,7 @@ import { GameState } from '../services/game-state';
           <div>
             <p class="text-xs text-[#d96b27]">Temný středověk · 1 až 4 hráči na jedné obrazovce</p>
             <h1 class="font-display text-4xl sm:text-5xl font-bold text-[#f2eee7] mt-1 tracking-wide">
-              Čtyři hlasy nad popelem
+              Dračí cesta
             </h1>
             <p class="text-sm text-[#b4afa6] mt-2 max-w-xl leading-relaxed">
               Vyber počet hráčů a uprav pohlaví i vzhled draků a jezdců. Obrazovka se po spuštění automaticky rozdělí podle počtu hráčů.
@@ -27,6 +27,27 @@ import { GameState } from '../services/game-state';
           </div>
 
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <button
+              type="button"
+              class="flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold rounded-xl bg-[#261611] border border-[#ff7d3b]/55 text-[#ffb48a] hover:bg-[#351f17] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shadow-lg"
+              (click)="state.dragonSkillsOpen.set(true)"
+            >
+              <mat-icon class="!text-[19px] !w-[19px] !h-[19px]">auto_graph</mat-icon>
+              <span>Strom dovedností</span>
+              @if (state.totalDragonSkillPoints() > 0) {
+                <span class="px-1.5 py-0.5 rounded bg-[#ff7d3b] text-[#0c0d10] text-[10px] font-mono-tech font-bold leading-none tabular-nums">
+                  {{ state.totalDragonSkillPoints() }}
+                </span>
+              }
+            </button>
+            <button
+              type="button"
+              class="flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold rounded-xl bg-[#241b12] border border-[#e6b86a]/55 text-[#f3cf8c] hover:bg-[#332619] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shadow-lg"
+              (click)="state.forgeOpen.set(true)"
+            >
+              <mat-icon class="!text-[19px] !w-[19px] !h-[19px]">hardware</mat-icon>
+              Kovář relikvií
+            </button>
             <button
               type="button"
               class="flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold rounded-xl bg-[#d96b27] text-[#0c0d10] hover:bg-[#e77e3d] active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shadow-lg"

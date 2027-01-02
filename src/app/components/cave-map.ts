@@ -3,7 +3,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { CaveStatus, DragonCaveMeta, GameState } from '../services/game-state';
 
-type CaveFilter = 'all' | 'claimed' | 'sanctuary' | 'favorite';
+type CaveFilter = 'all' | 'unexplored' | 'relic' | 'claimed' | 'sanctuary' | 'favorite';
 
 interface MapLandmark {
   id: string;
@@ -42,7 +42,7 @@ interface MapLandmark {
                 Mapa světa a správa dračích jeskyní
               </h2>
               <p class="text-[11px] text-[#9d988f] truncate">
-                {{ state.caveRecords().length }} jeskyní po celém světě · Otevřeno pro draky i jezdce · {{ claimedCount() }} obsazeno · {{ sanctuaryCount() }} útočišť
+                {{ state.caveRecords().length }} jeskyní · Prozkoumáno {{ state.cavesExploredCount() }}/{{ state.caveRecords().length }} · Relikvie {{ state.relicsCollectedCount() }}/{{ state.caveRecords().length }} · Úkryt před počasím ({{ state.currentWeather().shortLabel }})
               </p>
             </div>
           </div>
@@ -243,6 +243,15 @@ interface MapLandmark {
                       stroke="#0a0c10"
                       [attr.stroke-width]="markerScale() * 0.16"
                     />
+                    @if (!cave.relicFound) {
+                      <circle
+                        [attr.r]="markerScale() * 1.55"
+                        fill="none"
+                        stroke="#6df5c8"
+                        stroke-opacity="0.72"
+                        [attr.stroke-width]="markerScale() * 0.14"
+                      />
+                    }
                     @if (cave.favorite) {
                       <circle
                         [attr.cx]="markerScale() * 0.9"
@@ -343,6 +352,24 @@ interface MapLandmark {
                 <button
                   type="button"
                   class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer border transition-colors"
+                  [class]="filter() === 'unexplored' ? 'bg-[#7aa7ff] text-[#0c0d10] border-[#7aa7ff] font-semibold' : 'bg-[#181c24] text-[#c8c3ba] border-[#e8e5df]/12 hover:bg-[#222733]'"
+                  (click)="filter.set('unexplored')"
+                >
+                  <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">explore</mat-icon>
+                  Neprozk. ({{ unexploredCount() }})
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer border transition-colors"
+                  [class]="filter() === 'relic' ? 'bg-[#6df5c8] text-[#0c0d10] border-[#6df5c8] font-semibold' : 'bg-[#181c24] text-[#c8c3ba] border-[#e8e5df]/12 hover:bg-[#222733]'"
+                  (click)="filter.set('relic')"
+                >
+                  <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">diamond</mat-icon>
+                  Relikvie ({{ relicAvailCount() }})
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] cursor-pointer border transition-colors"
                   [class]="filter() === 'favorite' ? 'bg-[#f0c766] text-[#0c0d10] border-[#f0c766] font-semibold' : 'bg-[#181c24] text-[#c8c3ba] border-[#e8e5df]/12 hover:bg-[#222733]'"
                   (click)="filter.set('favorite')"
                 >
@@ -375,8 +402,11 @@ interface MapLandmark {
                     <span class="font-mono-tech text-[10px] text-[#a8a49c] tabular-nums shrink-0">{{ distFromH1(cave) }} m</span>
                   </div>
                   <div class="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-[#9a958d]">
-                    <span>{{ cave.region }} · {{ getStatusLabel(cave.status) }}</span>
+                    <span>{{ cave.region }} · {{ getStatusLabel(cave.status) }} · {{ cave.explored ? 'Prozkoumáno' : 'Neprozkoumáno' }}</span>
                     <span class="flex items-center gap-1 text-[#7fd6ba] font-mono-tech shrink-0">
+                      @if (!cave.relicFound) {
+                        <span class="text-[#6df5c8]">◆</span>
+                      }
                       Jezdec ✓
                       @if (occupantLabel(cave.id)) {
                         <span class="text-[#f3a65e]">· {{ occupantLabel(cave.id) }}</span>
@@ -399,14 +429,26 @@ interface MapLandmark {
                     <div class="text-[10px] font-mono-tech text-[#9d988f] uppercase tracking-wider">
                       {{ cave.region }} · X {{ cave.x }} · Z {{ cave.z }}
                     </div>
-                    <div class="text-[11px] text-[#7fd6ba] flex items-center gap-1 mt-0.5">
-                      <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">directions_walk</mat-icon>
-                      Přístup: Drak i jezdec
+                    <div class="text-[11px] text-[#7fd6ba] flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <span class="flex items-center gap-1">
+                        <mat-icon class="!text-[13px] !w-[13px] !h-[13px]">directions_walk</mat-icon>
+                        Drak i jezdec
+                      </span>
+                      @if (cave.explored) {
+                        <span class="text-[#a9d3ff] font-mono-tech">· Prozkoumáno ({{ cave.exploredBy.join(',') || 'ANO' }})</span>
+                      } @else {
+                        <span class="text-[#9d988f]">· Neprozkoumáno</span>
+                      }
                       @if (occupantLabel(cave.id)) {
                         <span class="text-[#f3a65e] font-mono-tech">· Uvnitř: {{ occupantLabel(cave.id) }}</span>
-                      } @else {
-                        <span class="text-[#8f8a82]">· Prázdná</span>
                       }
+                    </div>
+                    <div class="text-[10px] text-[#c7d4d0] flex flex-wrap items-center gap-2 mt-1">
+                      <span class="flex items-center gap-1">
+                        <mat-icon class="!text-[12px] !w-[12px] !h-[12px]" [style.color]="cave.relicFound ? '#8d8980' : '#6df5c8'">diamond</mat-icon>
+                        {{ cave.relicFound ? 'Relikvie sebrána' : cave.relicName }}
+                      </span>
+                      <span class="text-[#e6b86a] font-mono-tech">· Zásoby: {{ cave.suppliesCount }}</span>
                     </div>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
@@ -516,11 +558,11 @@ interface MapLandmark {
                   </button>
                   <button
                     type="button"
-                    class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[#1b2230] hover:bg-[#242e40] border border-[#5ca4be]/45 text-[#9ed8ec] text-xs font-semibold cursor-pointer"
-                    (click)="teleport(cave, 'riders')"
+                    class="flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl bg-[#162a2a] hover:bg-[#1e3838] border border-[#5ee0b0]/55 text-[#9bf5d4] text-xs font-semibold cursor-pointer"
+                    (click)="exploreWithRider(cave)"
                   >
                     <mat-icon class="!text-[15px] !w-[15px] !h-[15px]">directions_walk</mat-icon>
-                    Jen jezdec
+                    Průzkum jezdcem
                   </button>
                   <button
                     type="button"
@@ -579,12 +621,15 @@ export class CaveMap {
     const q = this.searchQuery().trim().toLowerCase();
     return this.state.caveRecords().filter((c) => {
       if (f === 'favorite' && !c.favorite) return false;
+      if (f === 'unexplored' && c.explored) return false;
+      if (f === 'relic' && c.relicFound) return false;
       if ((f === 'claimed' || f === 'sanctuary') && c.status !== f) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
         c.region.toLowerCase().includes(q) ||
-        c.notes.toLowerCase().includes(q)
+        c.notes.toLowerCase().includes(q) ||
+        c.relicName.toLowerCase().includes(q)
       );
     });
   });
@@ -592,6 +637,8 @@ export class CaveMap {
   readonly claimedCount = computed(() => this.state.caveRecords().filter((c) => c.status === 'claimed').length);
   readonly sanctuaryCount = computed(() => this.state.caveRecords().filter((c) => c.status === 'sanctuary').length);
   readonly favoriteCount = computed(() => this.state.caveRecords().filter((c) => c.favorite).length);
+  readonly unexploredCount = computed(() => this.state.caveRecords().filter((c) => !c.explored).length);
+  readonly relicAvailCount = computed(() => this.state.caveRecords().filter((c) => !c.relicFound).length);
 
   readonly markerScale = computed(() => {
     const z = this.zoom();
@@ -741,6 +788,19 @@ export class CaveMap {
       x: cave.x,
       z: cave.z,
       who,
+      caveName: this.nameControl.value.trim() || cave.name,
+    });
+    this.closed.emit();
+  }
+
+  exploreWithRider(cave: DragonCaveMeta): void {
+    this.saveCaveDetails(cave);
+    this.state.markCaveExplored(cave.id, 'H2');
+    this.state.emitAction('teleportCave', {
+      caveId: cave.id,
+      x: cave.x,
+      z: cave.z,
+      who: 'riders',
       caveName: this.nameControl.value.trim() || cave.name,
     });
     this.closed.emit();

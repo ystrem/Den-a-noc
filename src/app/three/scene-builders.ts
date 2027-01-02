@@ -2145,3 +2145,801 @@ export function buildShruikanRig(): { rig: DragonRig; flameOuter: THREE.Mesh; fl
   return { rig, flameOuter, flameInner, collarRing };
 }
 
+export interface GreatEnemyTowerRig {
+  group: THREE.Group;
+  beaconBeam: THREE.Mesh;
+  beaconMat: THREE.MeshBasicMaterial;
+  altarRing: THREE.Mesh;
+  altarRingMat: THREE.MeshBasicMaterial;
+  gateGlowMat: THREE.MeshBasicMaterial;
+  brazierFlames: THREE.Mesh[];
+}
+
+/** Monumental enterable Great Dark Tower (~82 m tall) with an open 12m×13m front archway (+Z local) and spacious combat hall inside. */
+export function buildGreatEnemyTower(): GreatEnemyTowerRig {
+  const group = new THREE.Group();
+
+  const obsidianMat = new THREE.MeshStandardMaterial({
+    color: '#181a20',
+    roughness: 0.84,
+    metalness: 0.28,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: '#2e3139',
+    roughness: 0.56,
+    metalness: 0.62,
+  });
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: '#242228',
+    roughness: 0.9,
+    metalness: 0.14,
+  });
+  const gateGlowMat = new THREE.MeshBasicMaterial({
+    color: '#e63d3d',
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+  });
+  const slitMat = new THREE.MeshBasicMaterial({
+    color: '#ff4f3a',
+  });
+
+  // Grand stone plinth / interior walkable floor (42 x 42 m, top surface at local y = 0.6)
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(44, 1.2, 44), floorMat);
+  plinth.position.y = 0;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  // Entry stairs facing +Z leading smoothly up to floor y = 0.6
+  for (let i = 0; i < 3; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(16, 0.22, 1.8), floorMat);
+    step.position.set(0, -0.3 + i * 0.24, 24.5 - i * 1.4);
+    step.receiveShadow = true;
+    group.add(step);
+  }
+
+  // Interior hall walls (thick obsidian slabs, open wide front gateway lx in [-6.8, +6.8], wall height = 22m)
+  const wallH = 22;
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(42, wallH, 2.8), obsidianMat);
+  backWall.position.set(0, wallH / 2, -19.8);
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  group.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, wallH, 42), obsidianMat);
+  leftWall.position.set(-19.8, wallH / 2, 0);
+  leftWall.castShadow = true;
+  leftWall.receiveShadow = true;
+  group.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(2.8, wallH, 42), obsidianMat);
+  rightWall.position.set(19.8, wallH / 2, 0);
+  rightWall.castShadow = true;
+  rightWall.receiveShadow = true;
+  group.add(rightWall);
+
+  // Front wall split around wide open gateway (13.6 m wide, 14 m tall clearance!)
+  const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(14.2, wallH, 2.8), obsidianMat);
+  frontLeft.position.set(-13.9, wallH / 2, 19.8);
+  frontLeft.castShadow = true;
+  frontLeft.receiveShadow = true;
+  group.add(frontLeft);
+
+  const frontRight = new THREE.Mesh(new THREE.BoxGeometry(14.2, wallH, 2.8), obsidianMat);
+  frontRight.position.set(13.9, wallH / 2, 19.8);
+  frontRight.castShadow = true;
+  frontRight.receiveShadow = true;
+  group.add(frontRight);
+
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(15.6, 8.2, 3.6), obsidianMat);
+  lintel.position.set(0, 18.0, 19.8);
+  lintel.castShadow = true;
+  group.add(lintel);
+
+  // Ornate gateway pilasters & crimson arch frame so the entrance reads unmistakably from far away
+  for (const sx of [-7.2, 7.2]) {
+    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(2.2, 16, 4.4), ironMat);
+    pilaster.position.set(sx, 8, 20.6);
+    pilaster.castShadow = true;
+    group.add(pilaster);
+  }
+  const archBar = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.9, 0.6), gateGlowMat);
+  archBar.position.set(0, 13.7, 21.8);
+  group.add(archBar);
+  for (const sx of [-6.9, 6.9]) {
+    const sideGlow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 13.2, 0.5), gateGlowMat);
+    sideGlow.position.set(sx, 7.0, 21.8);
+    group.add(sideGlow);
+  }
+
+  // Towering upper spire stages (soars to ~82 m above ground!)
+  const midStage = new THREE.Mesh(new THREE.CylinderGeometry(16, 20, 24, 8), obsidianMat);
+  midStage.position.y = 33;
+  midStage.castShadow = true;
+  group.add(midStage);
+
+  const upperStage = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 14.5, 22, 8), obsidianMat);
+  upperStage.position.y = 55;
+  upperStage.castShadow = true;
+  group.add(upperStage);
+
+  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(10.6, 1.15, 8, 8), ironMat);
+  crownRing.rotation.x = Math.PI / 2;
+  crownRing.position.y = 66;
+  group.add(crownRing);
+
+  // 8 jagged obsidian crown spires & 4 corner buttress turrets
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.3, 18, 5), obsidianMat);
+    spire.position.set(Math.cos(ang) * 10.6, 74, Math.sin(ang) * 10.6);
+    spire.castShadow = true;
+    group.add(spire);
+  }
+
+  for (const [cx, cz] of [
+    [-20.4, -20.4],
+    [20.4, -20.4],
+    [-20.4, 20.4],
+    [20.4, 20.4],
+  ]) {
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, 34, 6), ironMat);
+    turret.position.set(cx, 17, cz);
+    turret.castShadow = true;
+    group.add(turret);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(4.0, 9.5, 6), obsidianMat);
+    cap.position.set(cx, 38.5, cz);
+    group.add(cap);
+  }
+
+  // Glowing crimson vertical window slits around the upper spire
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.9, 10, 0.5), slitMat);
+    slit.position.set(Math.cos(ang) * 17.6, 33, Math.sin(ang) * 17.6);
+    slit.rotation.y = -ang + Math.PI / 2;
+    group.add(slit);
+  }
+
+  // Interior pillars & fiery braziers framing the combat hall
+  const brazierFlames: THREE.Mesh[] = [];
+  const pillarCoords: [number, number][] = [
+    [-11.5, 11],
+    [11.5, 11],
+    [-11.5, 0],
+    [11.5, 0],
+    [-11.5, -11],
+    [11.5, -11],
+  ];
+  for (const [px, pz] of pillarCoords) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 21.5, 6), ironMat);
+    pillar.position.set(px, 11, pz);
+    pillar.castShadow = true;
+    group.add(pillar);
+
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.55, 0.6, 6), ironMat);
+    bowl.position.set(px > 0 ? px - 2.1 : px + 2.1, 1.6, pz);
+    group.add(bowl);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 1.35, 6),
+      new THREE.MeshBasicMaterial({ color: '#ff5d2e', transparent: true, opacity: 0.9 })
+    );
+    flame.position.set(px > 0 ? px - 2.1 : px + 2.1, 2.5, pz);
+    group.add(flame);
+    brazierFlames.push(flame);
+  }
+
+  // Entrance exterior flaming braziers
+  for (const sx of [-9.2, 9.2]) {
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 3.2, 6), ironMat);
+    ped.position.set(sx, 1.6, 25.0);
+    group.add(ped);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.85, 2.4, 6),
+      new THREE.MeshBasicMaterial({ color: '#ff4824', transparent: true, opacity: 0.92 })
+    );
+    flame.position.set(sx, 4.3, 25.0);
+    group.add(flame);
+    brazierFlames.push(flame);
+  }
+
+  // Central Boss Altar at the back of the interior hall
+  const altar = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.6, 1.0, 8), ironMat);
+  altar.position.set(0, 1.0, -10.5);
+  altar.receiveShadow = true;
+  group.add(altar);
+
+  const altarRingMat = new THREE.MeshBasicMaterial({
+    color: '#ff3b3b',
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const altarRing = new THREE.Mesh(new THREE.RingGeometry(4.9, 5.7, 32), altarRingMat);
+  altarRing.rotation.x = -Math.PI / 2;
+  altarRing.position.set(0, 0.72, -10.5);
+  group.add(altarRing);
+
+  // Subtle warm interior light so combat inside the tower is crisp and readable
+  const hallLight = new THREE.PointLight('#ff6d42', 4.5, 58, 1.2);
+  hallLight.position.set(0, 13, 0);
+  group.add(hallLight);
+
+  // Tall skyward beacon beam visible across the world (turns gold when tower is cleared)
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: '#ff3d3d',
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beaconBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.8, 145, 10, 1, true), beaconMat);
+  beaconBeam.position.set(0, 96, 0);
+  group.add(beaconBeam);
+
+  return { group, beaconBeam, beaconMat, altarRing, altarRingMat, gateGlowMat, brazierFlames };
+}
+
+/** Towering Dark Commander boss standing inside the Great Enemy Tower. */
+export function buildDarkBossMesh(): { group: THREE.Group; blade: THREE.Mesh; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: '#17161c',
+    roughness: 0.42,
+    metalness: 0.78,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#8f2424',
+    roughness: 0.48,
+    metalness: 0.55,
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff3a2d' });
+
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.5, 0.85), armorMat);
+  legs.position.y = 0.75;
+  group.add(legs);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 1.1), armorMat);
+  torso.position.y = 2.45;
+  torso.castShadow = true;
+  group.add(torso);
+
+  for (const sx of [-1.25, 1.25]) {
+    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 6), trimMat);
+    pauldron.position.set(sx, 3.1, 0);
+    group.add(pauldron);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.55, 0.55), armorMat);
+    arm.position.set(sx, 2.25, 0.12);
+    group.add(arm);
+  }
+
+  const helm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.0, 0.95), armorMat);
+  helm.position.y = 3.9;
+  group.add(helm);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.16, 0.12), eyeMat);
+  visor.position.set(0, 3.92, 0.49);
+  group.add(visor);
+
+  for (const sx of [-0.45, 0.45]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.15, 5), trimMat);
+    horn.position.set(sx, 4.7, -0.05);
+    horn.rotation.z = sx < 0 ? 0.35 : -0.35;
+    group.add(horn);
+  }
+
+  const cape = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 2.8, 0.14),
+    new THREE.MeshStandardMaterial({ color: '#451316', roughness: 0.9, side: THREE.DoubleSide })
+  );
+  cape.position.set(0, 2.0, -0.68);
+  cape.rotation.x = 0.16;
+  group.add(cape);
+
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 3.6, 0.48),
+    new THREE.MeshBasicMaterial({ color: '#ff4e33' })
+  );
+  blade.position.set(1.38, 2.65, 1.05);
+  blade.rotation.x = 0.42;
+  group.add(blade);
+
+  return { group, blade, eyeMat };
+}
+
+/** Pale bone Skeleton Guard with ribcage, skull, shield, and iron blade. */
+export function buildSkeletonMesh(): { group: THREE.Group; blade: THREE.Mesh; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const boneMat = new THREE.MeshStandardMaterial({ color: '#ddd4c2', roughness: 0.78, metalness: 0.08 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#393230', roughness: 0.65, metalness: 0.55 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff8a3a' });
+
+  for (const sx of [-0.26, 0.26]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 1.0, 5), boneMat);
+    leg.position.set(sx, 0.5, 0);
+    group.add(leg);
+  }
+  const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.9, 5), boneMat);
+  spine.position.y = 1.4;
+  group.add(spine);
+  for (let i = 0; i < 3; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.28 - i * 0.02, 0.045, 5, 10), boneMat);
+    rib.rotation.x = Math.PI / 2;
+    rib.position.set(0, 1.28 + i * 0.2, 0);
+    group.add(rib);
+  }
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 7), boneMat);
+  skull.position.y = 2.15;
+  group.add(skull);
+  for (const sx of [-0.12, 0.12]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 5), eyeMat);
+    eye.position.set(sx, 2.18, 0.28);
+    group.add(eye);
+  }
+  const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 8), darkMat);
+  shield.rotation.x = Math.PI / 2;
+  shield.position.set(-0.56, 1.45, 0.28);
+  group.add(shield);
+
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.45, 0.18), new THREE.MeshBasicMaterial({ color: '#e6b86a' }));
+  blade.position.set(0.58, 1.75, 0.42);
+  blade.rotation.x = 0.4;
+  group.add(blade);
+
+  return { group, blade, eyeMat };
+}
+
+/** Fast prowling Ash Hound with glowing ember spine & jaws. */
+export function buildAshHoundMesh(): { group: THREE.Group; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const hideMat = new THREE.MeshStandardMaterial({ color: '#2b2424', roughness: 0.9, metalness: 0.1 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff5126' });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.72, 1.75), hideMat);
+  body.position.set(0, 0.85, 0);
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.78), hideMat);
+  head.position.set(0, 1.18, 1.05);
+  group.add(head);
+
+  for (const sx of [-0.17, 0.17]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 5), eyeMat);
+    eye.position.set(sx, 1.28, 1.42);
+    group.add(eye);
+  }
+  for (let i = 0; i < 4; i++) {
+    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.36, 4), eyeMat);
+    spine.position.set(0, 1.36, -0.55 + i * 0.38);
+    group.add(spine);
+  }
+  for (const [lx, lz] of [
+    [-0.32, 0.62],
+    [0.32, 0.62],
+    [-0.32, -0.62],
+    [0.32, -0.62],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 0.2), hideMat);
+    leg.position.set(lx, 0.34, lz);
+    group.add(leg);
+  }
+  return { group, eyeMat };
+}
+
+/** Eight-legged venomous Crystal Spider with glowing emerald spines. */
+export function buildCrystalSpiderMesh(): { group: THREE.Group; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#1b2421', roughness: 0.62, metalness: 0.35 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#5eff9c' });
+
+  const abdomen = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 7), bodyMat);
+  abdomen.scale.set(1.0, 0.78, 1.25);
+  abdomen.position.set(0, 0.92, -0.52);
+  group.add(abdomen);
+
+  const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), bodyMat);
+  thorax.position.set(0, 0.8, 0.55);
+  group.add(thorax);
+
+  for (let i = 0; i < 3; i++) {
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), eyeMat);
+    crystal.position.set((i - 1) * 0.36, 1.55, -0.52 + (i === 1 ? -0.15 : 0.15));
+    group.add(crystal);
+  }
+  for (const sx of [-0.22, 0, 0.22]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 5, 5), eyeMat);
+    eye.position.set(sx, 0.95, 1.06);
+    group.add(eye);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.14), bodyMat);
+      leg.position.set(side * 0.92, 0.52, -0.55 + i * 0.38);
+      leg.rotation.z = side * -0.45;
+      group.add(leg);
+    }
+  }
+  return { group, eyeMat };
+}
+
+/** Towering Rocky Golem with glowing core crystal and heavy fists. */
+export function buildGolemMesh(rockHex: string, glowHex: string): { group: THREE.Group; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: rockHex, roughness: 0.92, metalness: 0.12 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: glowHex });
+
+  const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25, 0), stoneMat);
+  torso.position.y = 2.05;
+  torso.scale.set(1.15, 1.1, 0.85);
+  torso.castShadow = true;
+  group.add(torso);
+
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), eyeMat);
+  core.position.set(0, 2.05, 0.95);
+  group.add(core);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 0.72), stoneMat);
+  head.position.set(0, 3.25, 0.18);
+  group.add(head);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.1), eyeMat);
+  visor.position.set(0, 3.28, 0.55);
+  group.add(visor);
+
+  for (const sx of [-1.45, 1.45]) {
+    const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), stoneMat);
+    fist.position.set(sx, 1.35, 0.45);
+    group.add(fist);
+  }
+  for (const sx of [-0.55, 0.55]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.15, 0.72), stoneMat);
+    leg.position.set(sx, 0.58, 0);
+    group.add(leg);
+  }
+  return { group, eyeMat };
+}
+
+/** Hovering spectral Wraith with tattered hood and orbiting soul glow. */
+export function buildWraithMesh(glowHex: string): { group: THREE.Group; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const cloakMat = new THREE.MeshStandardMaterial({
+    color: '#181c26',
+    roughness: 0.88,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: glowHex });
+
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.8, 7), cloakMat);
+  body.position.y = 1.9;
+  group.add(body);
+
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.46, 8, 7), cloakMat);
+  hood.position.set(0, 3.15, 0.08);
+  group.add(hood);
+
+  for (const sx of [-0.14, 0.14]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 5), eyeMat);
+    eye.position.set(sx, 3.18, 0.49);
+    group.add(eye);
+  }
+  const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), eyeMat);
+  orb.position.set(0.85, 2.3, 0.65);
+  group.add(orb);
+
+  return { group, eyeMat };
+}
+
+/** Hulking Frost Troll armed with a jagged ice club. */
+export function buildFrostTrollMesh(): { group: THREE.Group; blade: THREE.Mesh; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#5c7f99', roughness: 0.78, metalness: 0.12 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#9ee8ff' });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.95, 1.15), skinMat);
+  torso.position.y = 2.15;
+  torso.castShadow = true;
+  group.add(torso);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.78, 0.85), skinMat);
+  head.position.set(0, 3.4, 0.18);
+  group.add(head);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.1), eyeMat);
+  visor.position.set(0, 3.46, 0.61);
+  group.add(visor);
+
+  for (const sx of [-0.55, 0.55]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.25, 0.68), skinMat);
+    leg.position.set(sx, 0.62, 0);
+    group.add(leg);
+  }
+  const blade = new THREE.Mesh(
+    new THREE.ConeGeometry(0.36, 2.8, 5),
+    new THREE.MeshBasicMaterial({ color: '#a6ecff' })
+  );
+  blade.position.set(1.22, 2.15, 0.85);
+  blade.rotation.x = 0.5;
+  group.add(blade);
+
+  return { group, blade, eyeMat };
+}
+
+/** Winged Rune Gargoyle guarding icy and obsidian halls. */
+export function buildGargoyleMesh(glowHex: string): { group: THREE.Group; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#3b4250', roughness: 0.68, metalness: 0.45 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: glowHex });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.72), stoneMat);
+  body.position.y = 1.9;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), stoneMat);
+  head.position.set(0, 2.85, 0.25);
+  group.add(head);
+
+  for (const sx of [-0.14, 0.14]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 5), eyeMat);
+    eye.position.set(sx, 2.88, 0.66);
+    group.add(eye);
+  }
+  for (const sx of [-1.05, 1.05]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.95, 0.12), stoneMat);
+    wing.position.set(sx, 2.45, -0.35);
+    wing.rotation.z = sx < 0 ? 0.42 : -0.42;
+    group.add(wing);
+  }
+  return { group, eyeMat };
+}
+
+/** Towering horned Fire Demon guarding the Boss Throne Room. */
+export function buildFireDemonMesh(): { group: THREE.Group; blade: THREE.Mesh; eyeMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const hideMat = new THREE.MeshStandardMaterial({ color: '#451518', roughness: 0.65, metalness: 0.28 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff9026' });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.85, 0.95), hideMat);
+  torso.position.y = 2.25;
+  torso.castShadow = true;
+  group.add(torso);
+
+  const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), eyeMat);
+  chestCore.position.set(0, 2.3, 0.52);
+  group.add(chestCore);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.76), hideMat);
+  head.position.y = 3.55;
+  group.add(head);
+
+  for (const sx of [-0.42, 0.42]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.05, 5), eyeMat);
+    horn.position.set(sx, 4.25, -0.05);
+    horn.rotation.z = sx < 0 ? 0.38 : -0.38;
+    group.add(horn);
+  }
+  for (const sx of [-1.25, 1.25]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 0.14), hideMat);
+    wing.position.set(sx, 2.9, -0.52);
+    wing.rotation.z = sx < 0 ? 0.35 : -0.35;
+    group.add(wing);
+  }
+  for (const sx of [-0.45, 0.45]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.32, 0.55), hideMat);
+    leg.position.set(sx, 0.66, 0);
+    group.add(leg);
+  }
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 2.85, 0.34),
+    new THREE.MeshBasicMaterial({ color: '#ff5d2e' })
+  );
+  blade.position.set(1.18, 2.45, 0.85);
+  blade.rotation.x = 0.45;
+  group.add(blade);
+
+  return { group, blade, eyeMat };
+}
+
+export interface TowerChamberRig {
+  group: THREE.Group;
+  flames: THREE.Mesh[];
+  forwardDoorGlow: THREE.MeshBasicMaterial | null;
+  forwardDoorSeal: THREE.Mesh | null;
+  backDoorGlow: THREE.MeshBasicMaterial;
+}
+
+/** Builds one of 4 completely distinct 52×52m enclosed Great Tower interior chambers with glowing doors & unique props. */
+export function buildTowerChamber(roomIndex: 0 | 1 | 2 | 3): TowerChamberRig {
+  const group = new THREE.Group();
+  const themes = [
+    { wall: '#2a2220', floor: '#352a26', accent: '#ff7136', light: '#ff8a4d', pillar: '#3f312c', glow: '#ff8a3a' }, // Ash & Bone
+    { wall: '#162420', floor: '#1d2d28', accent: '#48e68f', light: '#54f09a', pillar: '#213630', glow: '#48e68f' }, // Poison Crystals
+    { wall: '#182433', floor: '#283d54', accent: '#75d6ff', light: '#80dcff', pillar: '#2f4966', glow: '#75d6ff' }, // Ice & Runes
+    { wall: '#241418', floor: '#1c1518', accent: '#ff3b30', light: '#ff6438', pillar: '#381e22', glow: '#e6b86a' }, // Boss Throne
+  ];
+  const th = themes[roomIndex];
+  const wallMat = new THREE.MeshStandardMaterial({ color: th.wall, roughness: 0.86, metalness: 0.22 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: th.floor, roughness: 0.82, metalness: 0.16 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: th.pillar, roughness: 0.72, metalness: 0.35 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: th.accent });
+
+  // Massive walkable stone floor (54 x 54 m, top surface at local y = 0)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(54, 1.4, 54), floorMat);
+  floor.position.y = -0.7;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  // Enclosed ceiling so sky never leaks into the dungeon room
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(56, 1.6, 56), wallMat);
+  ceiling.position.y = 18.8;
+  group.add(ceiling);
+
+  // 4 thick enclosed chamber walls
+  const wallH = 19;
+  const northWall = new THREE.Mesh(new THREE.BoxGeometry(56, wallH, 2.2), wallMat);
+  northWall.position.set(0, wallH / 2, -26.2);
+  group.add(northWall);
+  const southWall = new THREE.Mesh(new THREE.BoxGeometry(56, wallH, 2.2), wallMat);
+  southWall.position.set(0, wallH / 2, 26.2);
+  group.add(southWall);
+  const westWall = new THREE.Mesh(new THREE.BoxGeometry(2.2, wallH, 56), wallMat);
+  westWall.position.set(-26.2, wallH / 2, 0);
+  group.add(westWall);
+  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(2.2, wallH, 56), wallMat);
+  eastWall.position.set(26.2, wallH / 2, 0);
+  group.add(eastWall);
+
+  // Room-specific lighting
+  const mainLight = new THREE.PointLight(th.light, 7.2, 85, 1.0);
+  mainLight.position.set(0, 14, 0);
+  group.add(mainLight);
+  const entryLight = new THREE.PointLight(th.accent, 3.4, 42, 1.1);
+  entryLight.position.set(0, 8, 19);
+  group.add(entryLight);
+  const backLight = new THREE.PointLight(th.accent, 3.4, 42, 1.1);
+  backLight.position.set(0, 8, -19);
+  group.add(backLight);
+
+  // Colonnade pillars & room-themed props
+  const flames: THREE.Mesh[] = [];
+  for (const [px, pz] of [
+    [-14, 14],
+    [14, 14],
+    [-14, 0],
+    [14, 0],
+    [-14, -14],
+    [14, -14],
+  ]) {
+    const col = new THREE.Mesh(
+      roomIndex === 2
+        ? new THREE.CylinderGeometry(1.1, 1.4, 18.2, 6)
+        : new THREE.BoxGeometry(2.4, 18.2, 2.4),
+      pillarMat
+    );
+    col.position.set(px, 9.1, pz);
+    group.add(col);
+
+    const flame = new THREE.Mesh(
+      roomIndex === 1 || roomIndex === 2 ? new THREE.OctahedronGeometry(0.75, 0) : new THREE.ConeGeometry(0.65, 1.7, 6),
+      accentMat
+    );
+    flame.position.set(px > 0 ? px - 2.3 : px + 2.3, roomIndex === 1 ? 2.4 : 2.8, pz);
+    group.add(flame);
+    flames.push(flame);
+  }
+
+  // Unique central & corner landmarks per room
+  if (roomIndex === 0) {
+    // Bone piles & ash carpet runner
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.08, 48), new THREE.MeshStandardMaterial({ color: '#6b221e', roughness: 0.9 }));
+    runner.position.y = 0.04;
+    group.add(runner);
+    for (const [bx, bz] of [
+      [-19, -8],
+      [19, -10],
+      [-18, 9],
+      [18, 8],
+    ]) {
+      const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: '#bfb6a6', roughness: 0.9 }));
+      mound.scale.set(1.4, 0.55, 1.2);
+      mound.position.set(bx, 0.35, bz);
+      group.add(mound);
+    }
+  } else if (roomIndex === 1) {
+    // Glowing giant emerald crystal clusters
+    for (const [cx, cz, h] of [
+      [-20, -18, 5.8],
+      [20, -16, 6.4],
+      [-20, 6, 4.6],
+      [20, 10, 5.2],
+    ]) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(1.2, h, 5), new THREE.MeshStandardMaterial({ color: '#2dc97a', emissive: '#1e9e5c', emissiveIntensity: 1.6 }));
+      sp.position.set(cx, h / 2, cz);
+      group.add(sp);
+    }
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(7.2, 24), new THREE.MeshBasicMaterial({ color: '#26b868', transparent: true, opacity: 0.25 }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.06;
+    group.add(pool);
+  } else if (roomIndex === 2) {
+    // Glacial frost ring & rune obelisks
+    const ring = new THREE.Mesh(new THREE.RingGeometry(8.5, 9.6, 32), new THREE.MeshBasicMaterial({ color: '#8ae0ff', side: THREE.DoubleSide, transparent: true, opacity: 0.5 }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    group.add(ring);
+    for (const [ox, oz] of [
+      [-20, -6],
+      [20, -6],
+      [-20, 12],
+      [20, 12],
+    ]) {
+      const ice = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), new THREE.MeshStandardMaterial({ color: '#7cc7e8', emissive: '#2f82b8', emissiveIntensity: 1.1, roughness: 0.15 }));
+      ice.scale.set(0.8, 2.2, 0.8);
+      ice.position.set(ox, 2.8, oz);
+      group.add(ice);
+    }
+  } else {
+    // Final Boss Throne Room: lava troughs & raised obsidian altar at north end
+    const altar = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.8, 1.1, 8), pillarMat);
+    altar.position.set(0, 0.55, -13.5);
+    group.add(altar);
+    const altarRing = new THREE.Mesh(new THREE.RingGeometry(5.8, 6.7, 32), new THREE.MeshBasicMaterial({ color: '#ff3b30', side: THREE.DoubleSide, transparent: true, opacity: 0.72 }));
+    altarRing.rotation.x = -Math.PI / 2;
+    altarRing.position.set(0, 0.14, -13.5);
+    group.add(altarRing);
+    for (const sx of [-19.5, 19.5]) {
+      const trough = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 46), new THREE.MeshBasicMaterial({ color: '#ff4e24' }));
+      trough.position.set(sx, 0.06, 0);
+      group.add(trough);
+    }
+  }
+
+  // Return / Back doorway at local +Z (z = +24.8)
+  const backDoorGlow = new THREE.MeshBasicMaterial({ color: '#e6b86a', transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+  const backFrame = new THREE.Mesh(new THREE.BoxGeometry(8.2, 9.2, 0.9), pillarMat);
+  backFrame.position.set(0, 4.6, 25.1);
+  group.add(backFrame);
+  const backPortal = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 7.6), backDoorGlow);
+  backPortal.position.set(0, 3.8, 24.55);
+  group.add(backPortal);
+
+  // Forward doorway at local -Z (z = -24.8) for rooms 0, 1, 2
+  let forwardDoorGlow: THREE.MeshBasicMaterial | null = null;
+  let forwardDoorSeal: THREE.Mesh | null = null;
+  if (roomIndex < 3) {
+    forwardDoorGlow = new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const fwdFrame = new THREE.Mesh(new THREE.BoxGeometry(8.8, 9.8, 0.9), pillarMat);
+    fwdFrame.position.set(0, 4.9, -25.1);
+    group.add(fwdFrame);
+    const fwdPortal = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 8.0), forwardDoorGlow);
+    fwdPortal.position.set(0, 4.0, -24.55);
+    group.add(fwdPortal);
+
+    // Runic seal barrier displayed while current floor still has alive monsters
+    const sealGroup = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.6, 8.2),
+      new THREE.MeshBasicMaterial({
+        color: '#ff2b2b',
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    sealGroup.position.set(0, 4.1, -24.3);
+    const barMat = new THREE.MeshBasicMaterial({ color: '#ff6040' });
+    for (const yOff of [-2.2, 0, 2.2]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.24, 0.22), barMat);
+      bar.position.set(0, yOff, 0);
+      sealGroup.add(bar);
+    }
+    group.add(sealGroup);
+    forwardDoorSeal = sealGroup;
+  }
+
+  return { group, flames, forwardDoorGlow, forwardDoorSeal, backDoorGlow };
+}
+
+
+
